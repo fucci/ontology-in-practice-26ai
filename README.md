@@ -22,6 +22,7 @@ An APEX app then shows it working, and lets you ask questions in plain English t
 | 7 Ask the Ontology + | The model writes SQL over ontology views that carry the reasoner's conclusions. Cited answer, graph of the cited items, saved conversations, "How this was answered". |
 | 8 Ask the Ontology (SPARQL) | The model writes SPARQL over the RDF graph, run with OWL 2 RL inference. |
 | 9 Ontology record | One project, milestone, task, person or comment, and what the ontology concludes about it. |
+| 10 Clean up | Counts of saved conversations per Ask page, and confirm-first buttons to delete them (per page, or all with the question log). |
 
 Ask pages 6 and 7 "Which projects need attention now, and why?" and compare: over the raw tables the
 model has to invent its own meaning of "late"; over the ontology it uses the agreed one.

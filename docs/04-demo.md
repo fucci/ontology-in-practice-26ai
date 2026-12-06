@@ -72,3 +72,10 @@ In kit section 8b, change `"Project at risk"@en` to `"Needs attention"@en`, run 
 11b. `MCA_PROJECT_STANDING` now says "Needs attention", and no query changed: the wording comes from the
 ontology. (The app's pages also name the classes in a few tiles, filters and prompts, in `app/setup.sql`,
 `app/ask-setup.sql` and `app/build/gen_pages.py`, so for the app you would rename them there too.)
+
+## 8. Reset between demos (page 10, Clean up)
+
+Page 10 shows how many conversations and questions each Ask page holds. Delete one page's conversations,
+or all of them with the question log, so the next audience starts from empty lists. Each button asks you
+to confirm, and deletes for every user; the ontology, the conclusions and the project data are not touched.
+

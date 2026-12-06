@@ -817,6 +817,9 @@ create or replace package mca_ont_dialog authid definer as
   function render_record(p_ref varchar2) return clob;
   -- The answer text as HTML, its [refs] turned into links to page 9.
   function answer_html(p_answer clob) return clob;
+  -- Page 10, Clean up: deletes the saved conversations of page p_page (6, 7 or 8), for every user, with their
+  -- turns and question records. p_page null: every conversation and the whole question log. Returns rows deleted.
+  function clear_conversations(p_page number default null) return number;
 end mca_ont_dialog;
 /
 
@@ -1417,6 +1420,34 @@ create or replace package body mca_ont_dialog as
       if not first then add('</ul>'); end if;
     end;
     return h || '</div>';
+  end;
+  function clear_conversations(p_page number default null) return number is
+    n number := 0;
+    qa apex_t_number;
+  begin
+    if p_page is not null and p_page not in (6, 7, 8) then raise_application_error(-20103, 'Unknown page.'); end if;
+    -- Autonomous runs DML in parallel by default; the cascading deletes then deadlocked (ORA-12860).
+    begin
+      execute immediate 'alter session disable parallel dml';
+    exception when others then null;  -- ORA-12841 inside an open transaction: already serial enough
+    end;
+    -- Question records of these conversations first (the turn's link to them is set null on delete).
+    select t.qa_id bulk collect into qa
+      from mca_ask_turn t join mca_ask_conversation c on c.conversation_id = t.conversation_id
+     where (p_page is null or c.page_id = p_page) and t.qa_id is not null;
+    -- Turns before their conversations, so the count includes them.
+    delete from mca_ask_turn
+     where conversation_id in (select conversation_id from mca_ask_conversation where p_page is null or page_id = p_page);
+    n := n + sql%rowcount;
+    delete from mca_ask_conversation where p_page is null or page_id = p_page;
+    n := n + sql%rowcount;
+    if p_page is null then
+      delete from mca_ask_question;  -- the whole log, including questions asked from SQL
+    else
+      delete from mca_ask_question where qa_id in (select column_value from table(qa));
+    end if;
+    n := n + sql%rowcount;
+    return n;
   end;
 end mca_ont_dialog;
 /

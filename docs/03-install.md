@@ -42,7 +42,7 @@ sql MCA_DEMO@<your_service>
 - `setup.sql`: views `MCA_ONTOLOGY_FACTS` and `MCA_ONTOLOGY_CLASSES` over the inferred graph, tables
   `MCA_MEANING_INDEX` and `MCA_MEANING_SEARCH`, package `MCA_ONTOLOGY_DEMO` (pages 1 to 5).
 - `ask-setup.sql`: tables `MCA_ASK_*`, views `MCA_QA_*`, packages `MCA_ASK` (the three question routes)
-  and `MCA_ONT_DIALOG` (what pages 6 to 9 show). It ends by listing the objects: all should be VALID.
+  and `MCA_ONT_DIALOG` (what pages 6 to 10 show). It ends by listing the objects: all should be VALID.
 
 Both scripts are re-runnable.
 

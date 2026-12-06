@@ -1,0 +1,257 @@
+page 10 (
+    name: Clean up
+    alias: CLEAN-UP
+    title: Clean up
+    appearance {
+        pageTemplate: @/standard
+        templateOptions: #DEFAULT#
+    }
+    navigation {
+        cursorFocus: doNotFocusCursor
+        warnOnUnsavedChanges: false
+    }
+    security {
+        browserCache: false
+    }
+
+    region saved (
+        name: Saved conversations
+        title: Saved conversations
+        type: classicReport
+        source {
+            location: localDatabase
+            type: sqlQuery
+            sqlQuery:
+                ```sql
+                select p.page_name,
+                       (select count(*) from mca_ask_conversation c where c.page_id = p.page_id) conversations,
+                       (select count(*) from mca_ask_turn t join mca_ask_conversation c on c.conversation_id = t.conversation_id
+                         where c.page_id = p.page_id) questions,
+                       (select to_char(max(c.updated_at) at local, 'DD Mon YYYY HH24:MI') from mca_ask_conversation c
+                         where c.page_id = p.page_id) last_asked
+                  from (select 6 page_id, 'Ask the Project' page_name from dual
+                        union all select 7, 'Ask the Ontology +' from dual
+                        union all select 8, 'Ask the Ontology (SPARQL)' from dual
+                        union all select null, 'Question log (every question asked, also from SQL): '
+                                  || (select count(*) from mca_ask_question) || ' rows' from dual) p
+                 order by p.page_id nulls last
+                ```
+        }
+        layout {
+            sequence: 10
+            slot: body
+        }
+        appearance {
+            template: @/standard
+            templateOptions: #DEFAULT#
+        }
+        reportLayout {
+            numberOfRows: 10
+        }
+        componentAppearance {
+            template: @/standard
+            templateOptions: [
+                #DEFAULT#
+                t-Report--stretch
+                t-Report--hideNoPagination
+            ]
+        }
+
+        column PAGE_NAME (
+            reportColumnQueryId: 1
+            derivedColumn: N
+            heading {
+                heading: Page
+            }
+            layout {
+                sequence: 1
+            }
+        )
+
+        column CONVERSATIONS (
+            reportColumnQueryId: 2
+            derivedColumn: N
+            heading {
+                heading: Conversations
+            }
+            layout {
+                sequence: 2
+            }
+        )
+
+        column QUESTIONS (
+            reportColumnQueryId: 3
+            derivedColumn: N
+            heading {
+                heading: Questions
+            }
+            layout {
+                sequence: 3
+            }
+        )
+
+        column LAST_ASKED (
+            reportColumnQueryId: 4
+            derivedColumn: N
+            heading {
+                heading: Last asked
+            }
+            layout {
+                sequence: 4
+            }
+        )
+    )
+
+    region actions (
+        name: Delete
+        title: Delete
+        type: staticContent
+        source {
+            htmlCode: <p>Deletes the saved conversations of every user, with their questions and answers. Each button asks you to confirm. Deleted conversations cannot be recovered. The ontology, the reasoner's conclusions and the project data are not touched.</p>
+        }
+        layout {
+            sequence: 20
+            slot: body
+        }
+        appearance {
+            template: @/standard
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    pageItem P10_RESULT (
+        type: hidden
+        layout {
+            sequence: 10
+            region: @actions
+            slot: regionBody
+        }
+    )
+
+    button del-6 (
+        buttonName: DEL_6
+        label: Delete Ask the Project conversations
+        layout {
+            sequence: 10
+            region: @actions
+            slot: delete
+        }
+        appearance {
+            buttonTemplate: @/text
+            templateOptions: [
+                #DEFAULT#
+                t-Button--danger
+            ]
+        }
+        behavior {
+            warnOnUnsavedChanges: doNotCheck
+            requiresConfirmation: true
+        }
+        confirmation {
+            message: Delete every saved conversation on Ask the Project? This cannot be undone.
+            style: danger
+        }
+    )
+
+    button del-7 (
+        buttonName: DEL_7
+        label: Delete Ask the Ontology + conversations
+        layout {
+            sequence: 20
+            region: @actions
+            slot: delete
+        }
+        appearance {
+            buttonTemplate: @/text
+            templateOptions: [
+                #DEFAULT#
+                t-Button--danger
+            ]
+        }
+        behavior {
+            warnOnUnsavedChanges: doNotCheck
+            requiresConfirmation: true
+        }
+        confirmation {
+            message: Delete every saved conversation on Ask the Ontology +? This cannot be undone.
+            style: danger
+        }
+    )
+
+    button del-8 (
+        buttonName: DEL_8
+        label: Delete Ask the Ontology (SPARQL) conversations
+        layout {
+            sequence: 30
+            region: @actions
+            slot: delete
+        }
+        appearance {
+            buttonTemplate: @/text
+            templateOptions: [
+                #DEFAULT#
+                t-Button--danger
+            ]
+        }
+        behavior {
+            warnOnUnsavedChanges: doNotCheck
+            requiresConfirmation: true
+        }
+        confirmation {
+            message: Delete every saved conversation on Ask the Ontology (SPARQL)? This cannot be undone.
+            style: danger
+        }
+    )
+
+    button del-all (
+        buttonName: DEL_ALL
+        label: Delete all conversations and the question log
+        layout {
+            sequence: 40
+            region: @actions
+            slot: delete
+        }
+        appearance {
+            buttonTemplate: @/text
+            templateOptions: [
+                #DEFAULT#
+                t-Button--danger
+            ]
+        }
+        behavior {
+            warnOnUnsavedChanges: doNotCheck
+            requiresConfirmation: true
+        }
+        confirmation {
+            message: Delete every saved conversation on all three Ask pages, and the whole question log? This cannot be undone.
+            style: danger
+        }
+    )
+
+    process delete (
+        name: Delete conversations
+        type: executeCode
+        source {
+            plsqlCode:
+                ```plsql
+                :P10_RESULT := 'Deleted ' || mca_ont_dialog.clear_conversations(
+                                   case :REQUEST when 'DEL_6' then 6 when 'DEL_7' then 7 when 'DEL_8' then 8 end)
+                               || ' row(s).';
+                ```
+        }
+        execution {
+            sequence: 10
+        }
+        successMessage {
+            successMessage: &P10_RESULT.
+        }
+        advanced {
+            executionMappingIdentifier: 38000000000000001001
+        }
+        serverSideCondition {
+            type: requestIsContainedInValue
+            value: DEL_6,DEL_7,DEL_8,DEL_ALL
+        }
+    )
+
+)

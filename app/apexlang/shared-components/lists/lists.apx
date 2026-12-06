@@ -182,4 +182,19 @@ list navigation-menu (
         }
     )
 
+    entry clean-up (
+        label: Clean up
+        icon {
+            imageIconCssClasses: fa-trash-o
+        }
+        layout {
+            sequence: 90
+        }
+        link {
+            target: {
+                page: 10
+            }
+        }
+    )
+
 )
