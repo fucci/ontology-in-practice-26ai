@@ -10,7 +10,7 @@
 -- The method: the model only writes read-only queries from a short profile of the data and words an answer from the rows they return; every
 -- query is checked before it runs; every item the answer cites must appear in the rows.
 --
--- Run as your schema (MCA_DEMO in the docs) after the Part 4 kit (project-review.sql) and setup.sql. Re-runnable.
+-- Run as your schema (MCA_DEMO in the docs) after the Part 4 kit (project-review.sql), ai-ops-setup.sql and setup.sql. Re-runnable.
 set define off
 set serveroutput on
 
@@ -525,13 +525,13 @@ quotes, with every double quote inside a query escaped as \" (or write SPARQL st
     return n > 0 or lower(p_service) like '%gemini%';
   end;
 
-  function call_model(p_system varchar2, p_prompt clob, p_service varchar2) return clob is
+  function call_model(p_step varchar2, p_system varchar2, p_prompt clob, p_service varchar2) return clob is
   begin
     -- Gemini 2.5 thinks by default: thousands of hidden tokens, and on long prompts the service gave up after
     -- about 18 s (ORA-20959). Writing a query from a good profile does not need it, so thinking is off.
-    return apex_ai.generate(p_prompt => p_prompt, p_system_prompt => p_system,
-                            p_service_static_id => p_service, p_temperature => 0,
-                            p_reasoning_effort => case when thinks_by_default(p_service) then 'none' end);
+    return mca_ai_log.generate(p_step => p_step, p_prompt => p_prompt, p_system => p_system,
+                               p_service => p_service, p_temperature => 0,
+                               p_reasoning => case when thinks_by_default(p_service) then 'none' end);
   end;
 
   procedure ensure_session is
@@ -678,6 +678,7 @@ quotes, with every double quote inside a query escaped as \" (or write SPARQL st
   function ask(p_route varchar2, p_question varchar2, p_service varchar2 default null) return number is
     pragma autonomous_transaction;
     t0      number := dbms_utility.get_time;
+    t1      number;
     svc     varchar2(100) := nvl(p_service, c_default_service);
     route   varchar2(10) := upper(p_route);
     qa_id   number;
@@ -695,6 +696,16 @@ quotes, with every double quote inside a query escaped as \" (or write SPARQL st
     any_rows boolean := false;
     err     varchar2(4000);
     qkey    varchar2(10) := case when upper(p_route) = 'SPARQL' then 'sparql' else 'sql' end;
+
+    function timed_query(p json_object_t) return json_object_t is
+      s number := dbms_utility.get_time;
+      r json_object_t;
+    begin
+      r := run_query(route, p.get_string('purpose'), p.get_string(qkey));
+      mca_ai_log.log_db(case route when 'SPARQL' then 'RDF' else 'SQL' end, 'RUN_QUERY', s, r.get_number('total'),
+                        case when r.get_string('status') = 'ERROR' then nvl(r.get_string('error'), 'Query failed') end);
+      return r;
+    end;
   begin
     if route not in ('TABLES', 'ONTOLOGY', 'SPARQL') then raise_application_error(-20602, 'Unknown route.'); end if;
     if trim(p_question) is null then raise_application_error(-20602, 'Ask a question.'); end if;
@@ -703,12 +714,17 @@ quotes, with every double quote inside a query escaped as \" (or write SPARQL st
     values (route, nvl(sys_context('APEX$SESSION', 'APP_USER'), user), substr(p_question, 1, 4000), svc)
     returning qa_id into qa_id;
     commit;
+    mca_ai_log.start_request(case route when 'TABLES' then 6 when 'ONTOLOGY' then 7 else 8 end, 'ASK', svc, qa_id);
     begin
       execute immediate 'alter session disable parallel dml';
     exception when others then null;
     end;
     begin
-      if route <> 'TABLES' then refresh; end if;
+      if route <> 'TABLES' then
+        t1 := dbms_utility.get_time;
+        refresh;
+        if dbms_utility.get_time - t1 >= 10 then mca_ai_log.log_db('RDF', 'REFRESH', t1); end if;  -- not when still fresh
+      end if;
       rules := replace(case route when 'TABLES' then c_tables_rules || c_common_sql
                                   when 'ONTOLOGY' then c_onto_rules || c_common_sql
                                   else c_sparql_rules end, '{TODAY}', today());
@@ -716,7 +732,7 @@ quotes, with every double quote inside a query escaped as \" (or write SPARQL st
       update mca_ask_question set context_text = ctx where qa_id = ask.qa_id;
       commit;
       -- 1. Plan: the model writes the queries.
-      reply := call_model(rules, 'DATA PROFILE' || chr(10) || ctx || chr(10) || 'QUESTION: ' || p_question, svc);
+      reply := call_model('PLAN', rules, 'DATA PROFILE' || chr(10) || ctx || chr(10) || 'QUESTION: ' || p_question, svc);
       update mca_ask_question set plan_json = reply where qa_id = ask.qa_id;
       commit;
       qs := plan_queries(reply);
@@ -724,16 +740,16 @@ quotes, with every double quote inside a query escaped as \" (or write SPARQL st
       -- 2. Run each query; a failed one goes back to the model once with its error.
       for i in 0 .. least(qs.get_size, 3) - 1 loop
         q := treat(qs.get(i) as json_object_t);
-        q := run_query(route, q.get_string('purpose'), q.get_string(qkey));
+        q := timed_query(q);
         if q.get_string('status') = 'ERROR' then
-          reply := call_model(rules, 'DATA PROFILE' || chr(10) || ctx || chr(10) || 'QUESTION: ' || p_question
+          reply := call_model('FIX', rules, 'DATA PROFILE' || chr(10) || ctx || chr(10) || 'QUESTION: ' || p_question
                               || chr(10) || chr(10) || 'This query failed:' || chr(10) || q.get_string('sql')
                               || chr(10) || 'Error: ' || q.get_string('error') || chr(10)
                               || 'Write the corrected query. Reply with JSON only: {"queries": [{"purpose": "...", "'
                               || qkey || '": "..."}]}', svc);
           begin
             fixed := treat(plan_queries(reply).get(0) as json_object_t);
-            fixed := run_query(route, fixed.get_string('purpose'), fixed.get_string(qkey));
+            fixed := timed_query(fixed);
             fixed.put('retry_of', q.get_string('sql'));
             fixed.put('first_error', q.get_string('error'));
             q := fixed;
@@ -761,14 +777,14 @@ quotes, with every double quote inside a query escaped as \" (or write SPARQL st
         results := dbms_lob.substr(results, c_max_result, 1) || chr(10) || '[results cut here]';
       end if;
       arules := c_answer_rules || case route when 'TABLES' then c_answer_tables else c_answer_onto end;
-      answer := call_model(arules, 'QUESTION: ' || p_question || chr(10) || results, svc);
+      answer := call_model('ANSWER', arules, 'QUESTION: ' || p_question || chr(10) || results, svc);
       -- 4. Citation check: refs not in the rows get one rewrite.
       bad := bad_refs(route, answer, results);
       if bad is not null then
         declare
           again clob;
         begin
-          again := call_model(arules, 'QUESTION: ' || p_question || chr(10) || results || chr(10) || chr(10)
+          again := call_model('REWRITE', arules, 'QUESTION: ' || p_question || chr(10) || results || chr(10) || chr(10)
                               || 'YOUR ANSWER:' || chr(10) || answer || chr(10) || chr(10)
                               || 'Your answer cites refs that appear nowhere in the query results: ' || bad || '. '
                               || 'Rewrite the answer citing only refs that appear in the results. Reply with the answer only.', svc);
@@ -782,12 +798,14 @@ quotes, with every double quote inside a query escaped as \" (or write SPARQL st
              elapsed_ms = (dbms_utility.get_time - t0) * 10
        where qa_id = ask.qa_id;
       commit;
+      mca_ai_log.finish_request(case when any_rows then 'DONE' else 'NO_DATA' end);
     exception when others then
       err := substr(sqlerrm || ' ' || dbms_utility.format_error_backtrace, 1, 4000);
       rollback;
       update mca_ask_question set status = 'FAILED', error_text = err, elapsed_ms = (dbms_utility.get_time - t0) * 10
        where qa_id = ask.qa_id;
       commit;
+      mca_ai_log.finish_request('FAILED');
     end;
     return qa_id;
   end;

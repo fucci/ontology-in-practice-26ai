@@ -73,9 +73,30 @@ In kit section 8b, change `"Project at risk"@en` to `"Needs attention"@en`, run 
 ontology. (The app's pages also name the classes in a few tiles, filters and prompts, in `app/setup.sql`,
 `app/ask-setup.sql` and `app/build/gen_pages.py`, so for the app you would rename them there too.)
 
-## 8. Reset between demos (page 10, Clean up)
+## 8. How it works (page 14, Ontology Explained)
+
+For an audience that wants to see inside, work down the page:
+
+- Sections 1 to 3: the .ttl files, and the kit SQL that turns them into a graph the database can reason over.
+- Section 4: a SPARQL query next to the SQL that runs it. Paste the SQL into SQL Workshop > SQL Commands: 10 rows on
+  install day. Change `SEM_RULEBASES('OWL2RL')` to `NULL` and run it again: no rows. That is what the reasoning adds.
+- Section 5: "Which projects need attention now, and why?", with the live answer.
+- Sections 6 and 7: pages 7 and 8 compared, and where each page uses the ontology.
+- Section 8: the kit as applied knowledge, and what every `MCA_` object is for and what decided it.
+
+## 9. What it costs to ask (page 11, AI Operations)
+
+Sign in as a workspace administrator. After asking the same question on pages 6, 7 and 8, compare the tokens, model
+time and database time each one took. Then look at the steps: writing the queries usually takes more tokens than
+wording the answer. Select a linked figure to see the calls behind it on page 12.
+
+Cost shows only after you enter your own model prices on page 13. Page 13 also sets a monthly budget that warns or
+blocks.
+
+## 10. Reset between demos (page 10, Clean up)
 
 Page 10 shows how many conversations and questions each Ask page holds. Delete one page's conversations,
 or all of them with the question log, so the next audience starts from empty lists. Each button asks you
-to confirm, and deletes for every user; the ontology, the conclusions and the project data are not touched.
+to confirm, and deletes for every user; the ontology, the conclusions, the project data and the AI call
+log are not touched.
 

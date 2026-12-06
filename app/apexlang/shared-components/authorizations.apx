@@ -9,3 +9,17 @@ authorization administration-rights (
     }
 )
 
+
+authorization ai-ops-admin (
+    name: AI Operations administrator
+    type: plSqlFunctionBody
+    settings {
+        plsqlFunctionBody: return mca_ai_ops.is_admin;
+    }
+    error {
+        errorMessage: Only a workspace administrator can open AI Operations.
+    }
+    advanced {
+        evaluationType: perSession
+    }
+)

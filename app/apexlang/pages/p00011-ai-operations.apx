@@ -1,0 +1,402 @@
+page 11 (
+    name: AI Operations
+    alias: AI-OPERATIONS
+    title: AI Operations
+    appearance {
+        pageTemplate: @/standard
+        templateOptions: #DEFAULT#
+    }
+    navigation {
+        cursorFocus: doNotFocusCursor
+        warnOnUnsavedChanges: false
+    }
+    css {
+        inline: ".mca-ops-tiles{display:flex;flex-wrap:wrap;gap:.75rem;margin-bottom:1rem}.mca-ops-tile{flex:1 1 170px;display:flex;flex-direction:column;padding:.7rem .9rem;border:1px solid #e3e3e3;border-left:4px solid #1a73b8;border-radius:6px;background:#fff;color:inherit;text-decoration:none}a.mca-ops-tile:hover,a.mca-ops-tile:focus{background:#f3f7fb;text-decoration:none;color:inherit}.mca-ops-v{font-size:1.55rem;font-weight:700;line-height:1.2}.mca-ops-l{font-weight:600;margin-top:.15rem}.mca-ops-s{font-size:.75rem;color:#666;margin-top:.2rem}.mca-ops-ok{border-left-color:#2e7d32}.mca-ops-attention{border-left-color:#e0a000}.mca-ops-failed{border-left-color:#c62828}.mca-ops-t{width:100%;border-collapse:collapse;font-size:.8125rem;margin-bottom:1rem}.mca-ops-t th,.mca-ops-t td{padding:.35rem .5rem;border-bottom:1px solid #e6e6e6;text-align:left;vertical-align:top}.mca-ops-t .n{text-align:right}.mca-ops-row-failed td{background:#fdeeee}.mca-ops-row-attention td{background:#fdf7e8}.mca-ops-h{font-size:.9rem;font-weight:600;margin:1rem 0 .5rem}.mca-ops-cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:1rem}.mca-ops-note{font-size:.75rem;color:#666}.mca-ops-bad{color:#c62828;font-size:.75rem}.mca-ops-none{color:#bbb}.mca-ops-scroll{overflow-x:auto}"
+    }
+    security {
+        authorizationScheme: @ai-ops-admin
+        pageAccessProtection: argumentsMustHaveChecksum
+        browserCache: false
+    }
+
+    region filters (
+        name: AI Operations
+        title: AI Operations
+        type: staticContent
+        source {
+            htmlCode: <p>Where the app's AI effort and usage go: what each question costs on each page, which step and model spend the tokens, how calls run, and what leaves the database. Select a linked figure to see the calls behind it. The log holds counts and times, never a question, prompt or answer, and Clean up does not touch it.</p>
+        }
+        layout {
+            sequence: 10
+            slot: body
+        }
+        appearance {
+            template: @/standard
+            templateOptions: #DEFAULT#
+        }
+    )
+    region effort (
+        name: What one request takes
+        title: What one request takes
+        type: dynamicContent
+        source {
+            plsqlFunctionBody: return mca_ai_ops.effort_html(to_number(:P11_DAYS), to_number(:P11_PAGE), :P11_MODEL, :P11_USER);
+        }
+        layout {
+            sequence: 20
+            slot: body
+        }
+        appearance {
+            template: @/standard
+            templateOptions: #DEFAULT#
+        }
+    )
+    region tokens-by-page (
+        name: Tokens by page
+        title: Tokens by page
+        type: chart
+        layout {
+            sequence: 30
+            slot: body
+        }
+        appearance {
+            template: @/standard
+            templateOptions: #DEFAULT#
+        }
+        chartAppearance {
+            orientation: horizontal
+        }
+        performance {
+            lazyLoading: true
+        }
+        tooltip {
+            showSeriesName: false
+        }
+        legend {
+            show: false
+        }
+
+        series series (
+            name: Tokens by page
+            execution {
+                sequence: 10
+            }
+            source {
+                type: sqlQuery
+                sqlQuery:
+                    ```sql
+                    select page_name, sum(total_tokens) tokens
+                      from mca_ai_call_v
+                     where called_at >= systimestamp - numtodsinterval(to_number(nvl(:P11_DAYS, '30')), 'DAY')
+                       and (:P11_PAGE is null or page_id = to_number(:P11_PAGE))
+                       and (:P11_MODEL is null or model_id = :P11_MODEL)
+                       and (:P11_USER is null or user_name = :P11_USER)
+                     group by page_name
+                    having sum(total_tokens) > 0
+                     order by 2 desc
+                    ```
+            }
+            columnMapping {
+                label: PAGE_NAME
+                value: TOKENS
+            }
+            label {
+                show: true
+            }
+            performance {
+                maxRowsToProcess: 400
+            }
+        )
+
+        axis x (
+            name: x
+            majorTicks {
+                show: auto
+            }
+        )
+
+        axis y (
+            name: y
+            value {
+                format: decimal
+                decimalPlaces: 0
+            }
+            majorTicks {
+                show: auto
+            }
+        )
+    )
+    region calls-by-day (
+        name: AI calls per day
+        title: AI calls per day
+        type: chart
+        layout {
+            sequence: 40
+            slot: body
+            startNewRow: false
+        }
+        appearance {
+            template: @/standard
+            templateOptions: #DEFAULT#
+        }
+        performance {
+            lazyLoading: true
+        }
+        tooltip {
+            showSeriesName: false
+        }
+        legend {
+            show: false
+        }
+
+        series series (
+            name: AI calls per day
+            execution {
+                sequence: 10
+            }
+            source {
+                type: sqlQuery
+                sqlQuery:
+                    ```sql
+                    select to_char(trunc(cast(called_at at local as date)), 'DD Mon') day, count(*) calls
+                      from mca_ai_call_v
+                     where called_at >= systimestamp - numtodsinterval(to_number(nvl(:P11_DAYS, '30')), 'DAY')
+                       and (:P11_PAGE is null or page_id = to_number(:P11_PAGE))
+                       and (:P11_MODEL is null or model_id = :P11_MODEL)
+                       and (:P11_USER is null or user_name = :P11_USER)
+                       and destination = 'AI_SERVICE'
+                     group by trunc(cast(called_at at local as date))
+                     order by trunc(cast(called_at at local as date))
+                    ```
+            }
+            columnMapping {
+                label: DAY
+                value: CALLS
+            }
+            label {
+                show: true
+            }
+            performance {
+                maxRowsToProcess: 400
+            }
+        )
+
+        axis x (
+            name: x
+            majorTicks {
+                show: auto
+            }
+        )
+
+        axis y (
+            name: y
+            value {
+                format: decimal
+                decimalPlaces: 0
+            }
+            majorTicks {
+                show: auto
+            }
+        )
+    )
+    region spend (
+        name: Usage and spend
+        title: Usage and spend
+        type: dynamicContent
+        source {
+            plsqlFunctionBody: return mca_ai_ops.spend_html(to_number(:P11_DAYS), to_number(:P11_PAGE), :P11_MODEL, :P11_USER);
+        }
+        layout {
+            sequence: 50
+            slot: body
+        }
+        appearance {
+            template: @/standard
+            templateOptions: #DEFAULT#
+        }
+    )
+    region grid (
+        name: By page and layer
+        title: By page and layer
+        type: dynamicContent
+        source {
+            plsqlFunctionBody: return mca_ai_ops.grid_html(to_number(:P11_DAYS), to_number(:P11_PAGE), :P11_MODEL, :P11_USER);
+        }
+        layout {
+            sequence: 60
+            slot: body
+        }
+        appearance {
+            template: @/standard
+            templateOptions: #DEFAULT#
+        }
+    )
+    region health (
+        name: Health
+        title: Health
+        type: dynamicContent
+        source {
+            plsqlFunctionBody: return mca_ai_ops.health_html(to_number(:P11_DAYS), to_number(:P11_PAGE), :P11_MODEL, :P11_USER);
+        }
+        layout {
+            sequence: 70
+            slot: body
+        }
+        appearance {
+            template: @/standard
+            templateOptions: #DEFAULT#
+        }
+    )
+    region trust (
+        name: Trust
+        title: Trust
+        type: dynamicContent
+        source {
+            plsqlFunctionBody: return mca_ai_ops.trust_html(to_number(:P11_DAYS), to_number(:P11_PAGE), :P11_MODEL, :P11_USER);
+        }
+        layout {
+            sequence: 80
+            slot: body
+        }
+        appearance {
+            template: @/standard
+            templateOptions: #DEFAULT#
+        }
+    )
+    region data (
+        name: Where the data went
+        title: Where the data went
+        type: dynamicContent
+        source {
+            plsqlFunctionBody: return mca_ai_ops.data_html(to_number(:P11_DAYS), to_number(:P11_PAGE), :P11_MODEL, :P11_USER);
+        }
+        layout {
+            sequence: 90
+            slot: body
+        }
+        appearance {
+            template: @/standard
+            templateOptions: #DEFAULT#
+        }
+    )
+    region visits (
+        name: Page visits
+        title: Page visits
+        type: dynamicContent
+        source {
+            plsqlFunctionBody: return mca_ai_ops.pages_html(to_number(:P11_DAYS), :P11_USER);
+        }
+        layout {
+            sequence: 100
+            slot: body
+        }
+        appearance {
+            template: @/standard
+            templateOptions: #DEFAULT#
+        }
+    )
+    pageItem P11_DAYS (
+        type: selectList
+        label {
+            label: Period
+        }
+        settings {
+            pageActionOnSelection: submitPage
+            executeValidations: false
+        }
+        lov {
+            type: staticValues
+            staticValues: STATIC2:Last 24 hours;1,Last 7 days;7,Last 30 days;30,Last 90 days;90,Last year;365
+            displayExtraValues: false
+            displayNullValue: false
+        }
+        layout {
+            sequence: 10
+            region: @filters
+            slot: regionBody
+        }
+        appearance {
+            template: @/optional-above
+        }
+        default {
+            type: static
+            staticValue: 30
+        }
+    )
+    pageItem P11_PAGE (
+        type: selectList
+        label {
+            label: Page
+        }
+        settings {
+            pageActionOnSelection: submitPage
+            executeValidations: false
+        }
+        lov {
+            type: staticValues
+            staticValues: STATIC2:Ask the ontology;4,Meaning search;5,Ask the Project;6,Ask the Ontology +;7,Ask the Ontology (SPARQL);8
+            displayExtraValues: false
+            nullDisplayValue: - All pages -
+        }
+        layout {
+            sequence: 20
+            region: @filters
+            slot: regionBody
+            startNewRow: false
+        }
+        appearance {
+            template: @/optional-above
+        }
+    )
+    pageItem P11_MODEL (
+        type: selectList
+        label {
+            label: Model
+        }
+        settings {
+            pageActionOnSelection: submitPage
+            executeValidations: false
+        }
+        lov {
+            type: sqlQuery
+            sqlQuery: select distinct model_id d, model_id r from mca_ai_call where model_id is not null order by 1
+            displayExtraValues: false
+            nullDisplayValue: - All models -
+        }
+        layout {
+            sequence: 30
+            region: @filters
+            slot: regionBody
+            startNewRow: false
+        }
+        appearance {
+            template: @/optional-above
+        }
+    )
+    pageItem P11_USER (
+        type: selectList
+        label {
+            label: User
+        }
+        settings {
+            pageActionOnSelection: submitPage
+            executeValidations: false
+        }
+        lov {
+            type: sqlQuery
+            sqlQuery: select distinct user_name d, user_name r from mca_ai_call order by 1
+            displayExtraValues: false
+            nullDisplayValue: - All users -
+        }
+        layout {
+            sequence: 40
+            region: @filters
+            slot: regionBody
+            startNewRow: false
+        }
+        appearance {
+            template: @/optional-above
+        }
+    )
+
+)

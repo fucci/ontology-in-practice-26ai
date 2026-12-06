@@ -1,0 +1,1393 @@
+page 14 (
+    name: Ontology Explained
+    alias: ONTOLOGY-EXPLAINED
+    title: Ontology Explained
+    appearance {
+        pageTemplate: @/standard
+        templateOptions: #DEFAULT#
+    }
+    navigation {
+        cursorFocus: doNotFocusCursor
+        warnOnUnsavedChanges: false
+    }
+    css {
+        inline: ".mca-code{max-height:26rem;overflow:auto;margin:.5rem 0 0;padding:.75rem;font-size:.75rem;line-height:1.45;background:#f6f8fa;color:#1f2328;border:1px solid #d8dee4;border-radius:6px;white-space:pre}.mca-d{margin:0 0 .6rem;padding:.6rem .8rem;border:1px solid #d8dee4;border-radius:6px}.mca-d summary{cursor:pointer}.mca-d summary span{margin-left:.6rem;opacity:.8}.mca-2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:1rem;margin-bottom:1rem}.mca-2>div{min-width:0}.mca-h{font-size:.9rem;font-weight:600;margin:0}.mca-code b{color:#0b5c8a}.mca-t{width:100%;border-collapse:collapse}.mca-t th,.mca-t td{padding:.45rem .6rem;border-bottom:1px solid #d8dee4;text-align:left;vertical-align:top}.mca-hi td{background:#f1f8f1;color:#1f2328}.mca-q{font-size:1.25rem;font-weight:700;margin:0 0 .5rem}.mca-a{padding:.75rem 1rem;border-left:5px solid #2e7d32;background:#f1f8f1;color:#1f2328;border-radius:4px}"
+    }
+    security {
+        pageAccessProtection: argumentsMustHaveChecksum
+        formAutoComplete: false
+    }
+
+    region ttl-files (
+        name: 1. The ontology files (.ttl)
+        title: 1. The ontology files (.ttl)
+        type: staticContent
+        source {
+            htmlCode:
+                ```html
+                <p>Three text files in Turtle, the W3C format for RDF. One says what the words mean. Two say which tables and columns the facts come from. Select a file to open it.</p><details class="mca-d" open><summary><strong>projects.ttl</strong><span>The ontology: tasks, milestones and projects, and each meaning of late</span></summary><pre class="mca-code" tabindex="0">@prefix proj: &lt;https://example.org/mca/projects&#35;&gt; .
+                @prefix owl:  &lt;http://www.w3.org/2002/07/owl&#35;&gt; .
+                @prefix rdfs: &lt;http://www.w3.org/2000/01/rdf-schema&#35;&gt; .
+                @prefix xsd:  &lt;http://www.w3.org/2001/XMLSchema&#35;&gt; .
+                @prefix time: &lt;http://www.w3.org/2006/time&#35;&gt; .
+                
+                &#35; MCA | Project milestones ontology.
+                &#35; "Late is not one thing." This file names each meaning of late once, and
+                &#35; says what follows from each. project-review.sql section 8 loads these
+                &#35; statements into the database, and section 10 lets the database reason
+                &#35; with them (OWL 2 RL).
+                
+                &lt;https://example.org/mca/projects&gt; a owl:Ontology ;
+                    rdfs:label "MCA project milestones ontology"@en .
+                
+                &#35; --- The things a project manager talks about -------------------------------
+                proj:Project a owl:Class ;
+                    rdfs:label "Project"@en .
+                proj:Milestone a owl:Class ;
+                    rdfs:subClassOf time:Instant ;
+                    rdfs:label "Milestone"@en ;
+                    rdfs:comment "A milestone is a point in time: its due date."@en .
+                proj:Task a owl:Class ;
+                    rdfs:subClassOf time:ProperInterval ;
+                    rdfs:label "Task"@en ;
+                    rdfs:comment "A task has a beginning and an end, and begins before it ends."@en .
+                
+                &#35; --- Where a project and a task stand ----------------------------------------
+                proj:ProjectStatus a owl:Class ;
+                    rdfs:label "Project status"@en .
+                proj:Assigned   a proj:ProjectStatus ; rdfs:label "Assigned"@en .
+                proj:InProgress a proj:ProjectStatus ; rdfs:label "In progress"@en .
+                proj:Completed  a proj:ProjectStatus ; rdfs:label "Completed"@en .
+                
+                proj:TaskProgress a owl:Class ;
+                    rdfs:label "Task progress"@en .
+                proj:Open a proj:TaskProgress ; rdfs:label "Open"@en .
+                proj:Done a proj:TaskProgress ; rdfs:label "Done"@en .
+                
+                &#35; --- How they relate ---------------------------------------------------------
+                proj:contributesTo a owl:ObjectProperty ;
+                    rdfs:domain proj:Task ;
+                    rdfs:range proj:Milestone ;
+                    rdfs:label "contributes to"@en .
+                proj:hasContributingTask a owl:ObjectProperty ;
+                    owl:inverseOf proj:contributesTo ;
+                    rdfs:label "has contributing task"@en .
+                proj:belongsTo a owl:ObjectProperty ;
+                    rdfs:domain proj:Milestone ;
+                    rdfs:range proj:Project ;
+                    rdfs:label "belongs to"@en .
+                proj:hasMilestone a owl:ObjectProperty ;
+                    owl:inverseOf proj:belongsTo ;
+                    rdfs:label "has milestone"@en .
+                proj:partOf a owl:ObjectProperty ;
+                    rdfs:domain proj:Task ;
+                    rdfs:range proj:Project ;
+                    rdfs:label "part of"@en ;
+                    rdfs:comment "Every task belongs to a project, even one with no milestone."@en .
+                proj:hasTask a owl:ObjectProperty ;
+                    owl:inverseOf proj:partOf ;
+                    rdfs:label "has task"@en .
+                proj:hasStatus a owl:ObjectProperty ;
+                    rdfs:domain proj:Project ;
+                    rdfs:range proj:ProjectStatus ;
+                    rdfs:label "has status"@en .
+                proj:hasProgress a owl:ObjectProperty ;
+                    rdfs:domain proj:Task ;
+                    rdfs:range proj:TaskProgress ;
+                    rdfs:label "has progress"@en .
+                proj:dueDate a owl:DatatypeProperty ;
+                    rdfs:domain proj:Milestone ;
+                    rdfs:range xsd:date ;
+                    rdfs:label "due date"@en .
+                proj:endDate a owl:DatatypeProperty ;
+                    rdfs:domain proj:Task ;
+                    rdfs:range xsd:date ;
+                    rdfs:label "scheduled end"@en .
+                proj:sourceID a owl:DatatypeProperty ;
+                    rdfs:range xsd:integer .
+                
+                &#35; --- Live and finished work (read from the status columns) -------------------
+                proj:ActiveProject a owl:Class ;
+                    rdfs:subClassOf proj:Project ;
+                    rdfs:label "Active project"@en .
+                proj:CompletedProject a owl:Class ;
+                    rdfs:subClassOf proj:Project ;
+                    owl:disjointWith proj:ActiveProject ;
+                    rdfs:label "Completed project"@en .
+                proj:StatusAssigned a owl:Restriction ;
+                    owl:onProperty proj:hasStatus ; owl:hasValue proj:Assigned ;
+                    rdfs:subClassOf proj:ActiveProject .
+                proj:StatusInProgress a owl:Restriction ;
+                    owl:onProperty proj:hasStatus ; owl:hasValue proj:InProgress ;
+                    rdfs:subClassOf proj:ActiveProject .
+                proj:StatusCompleted a owl:Restriction ;
+                    owl:onProperty proj:hasStatus ; owl:hasValue proj:Completed ;
+                    rdfs:subClassOf proj:CompletedProject .
+                
+                proj:OpenTask a owl:Class ;
+                    rdfs:subClassOf proj:Task ;
+                    rdfs:label "Open task"@en .
+                proj:DoneTask a owl:Class ;
+                    rdfs:subClassOf proj:Task ;
+                    owl:disjointWith proj:OpenTask ;
+                    rdfs:label "Done task"@en .
+                proj:ProgressOpen a owl:Restriction ;
+                    owl:onProperty proj:hasProgress ; owl:hasValue proj:Open ;
+                    rdfs:subClassOf proj:OpenTask .
+                proj:ProgressDone a owl:Restriction ;
+                    owl:onProperty proj:hasProgress ; owl:hasValue proj:Done ;
+                    rdfs:subClassOf proj:DoneTask .
+                
+                &#35; --- The agreed rules (section 9 applies them to the dates) ------------------
+                &#35; Rule 1, planned late: a task should end on or before the milestone it
+                &#35; contributes to. A task that ends later "finishes after" that milestone.
+                proj:finishesAfter a owl:ObjectProperty ;
+                    rdfs:domain proj:Task ;
+                    rdfs:range proj:Milestone ;
+                    rdfs:label "finishes after"@en .
+                proj:hasLateTask a owl:ObjectProperty ;
+                    owl:inverseOf proj:finishesAfter ;
+                    rdfs:label "has late task"@en .
+                &#35; Rule 2, past its end: on the review date, the task's scheduled end has gone.
+                &#35; On its own that is not a problem: a done task is meant to be past its end.
+                proj:PastScheduledEnd a owl:Class ;
+                    rdfs:subClassOf proj:Task ;
+                    rdfs:label "Past its scheduled end"@en .
+                
+                &#35; --- Meanings of late (inferred, never stored in a table) --------------------
+                &#35; Late task: planned to finish after its milestone.
+                proj:LateTask a owl:Class ;
+                    rdfs:subClassOf proj:Task ;
+                    rdfs:label "Late task"@en ;
+                    rdfs:comment "Planned to finish after the milestone it contributes to."@en .
+                proj:FinishesAfterSomeMilestone a owl:Restriction ;
+                    owl:onProperty proj:finishesAfter ;
+                    owl:someValuesFrom proj:Milestone ;
+                    rdfs:subClassOf proj:LateTask .
+                
+                &#35; Overdue task: still open, and its scheduled end has passed.
+                proj:OverdueTask a owl:Class ;
+                    rdfs:subClassOf proj:Task ;
+                    rdfs:label "Overdue task"@en ;
+                    rdfs:comment "Still open after its scheduled end."@en .
+                [ owl:intersectionOf ( proj:OpenTask proj:PastScheduledEnd ) ]
+                    rdfs:subClassOf proj:OverdueTask .
+                
+                &#35; A milestone with a late or an overdue task is a milestone at risk.
+                proj:MilestoneAtRisk a owl:Class ;
+                    rdfs:subClassOf proj:Milestone ;
+                    rdfs:label "Milestone at risk"@en .
+                proj:HasSomeLateTask a owl:Restriction ;
+                    owl:onProperty proj:hasLateTask ;
+                    owl:someValuesFrom proj:Task ;
+                    rdfs:subClassOf proj:MilestoneAtRisk .
+                proj:HasSomeOverdueTask a owl:Restriction ;
+                    owl:onProperty proj:hasContributingTask ;
+                    owl:someValuesFrom proj:OverdueTask ;
+                    rdfs:subClassOf proj:MilestoneAtRisk .
+                
+                &#35; Building blocks for the project-level definitions below.
+                proj:HasSomeMilestoneAtRisk a owl:Restriction ;
+                    owl:onProperty proj:hasMilestone ;
+                    owl:someValuesFrom proj:MilestoneAtRisk .
+                proj:HasSomeOverdueWork a owl:Restriction ;
+                    owl:onProperty proj:hasTask ;
+                    owl:someValuesFrom proj:OverdueTask .
+                proj:HasSomeOpenTask a owl:Restriction ;
+                    owl:onProperty proj:hasTask ;
+                    owl:someValuesFrom proj:OpenTask .
+                
+                &#35; Project at risk: still live, with a milestone at risk or overdue work.
+                proj:ProjectAtRisk a owl:Class ;
+                    rdfs:subClassOf proj:ActiveProject ;
+                    rdfs:label "Project at risk"@en ;
+                    rdfs:comment "Live work that needs attention now."@en .
+                [ owl:intersectionOf ( proj:ActiveProject proj:HasSomeMilestoneAtRisk ) ]
+                    rdfs:subClassOf proj:ProjectAtRisk .
+                [ owl:intersectionOf ( proj:ActiveProject proj:HasSomeOverdueWork ) ]
+                    rdfs:subClassOf proj:ProjectAtRisk .
+                
+                &#35; Delivered late: finished, but a milestone slipped on the way.
+                proj:DeliveredLate a owl:Class ;
+                    rdfs:subClassOf proj:CompletedProject ;
+                    rdfs:label "Delivered late"@en ;
+                    rdfs:comment "History to learn from, not a risk to act on."@en .
+                [ owl:intersectionOf ( proj:CompletedProject proj:HasSomeMilestoneAtRisk ) ]
+                    rdfs:subClassOf proj:DeliveredLate .
+                
+                &#35; --- When the record contradicts itself --------------------------------------
+                proj:StatusConflict a owl:Class ;
+                    rdfs:subClassOf proj:Project ;
+                    rdfs:label "Status needs review"@en ;
+                    rdfs:comment "Marked completed, but still has open tasks."@en .
+                [ owl:intersectionOf ( proj:CompletedProject proj:HasSomeOpenTask ) ]
+                    rdfs:subClassOf proj:StatusConflict .</pre></details><details class="mca-d"><summary><strong>project-mapping.ttl</strong><span>The links: which task belongs to which milestone and project</span></summary><pre class="mca-code" tabindex="0">@prefix rr:   &lt;http://www.w3.org/ns/r2rml&#35;&gt; .
+                @prefix map:  &lt;https://example.org/mca/project-maps&#35;&gt; .
+                @prefix proj: &lt;https://example.org/mca/projects&#35;&gt; .
+                @prefix xsd:  &lt;http://www.w3.org/2001/XMLSchema&#35;&gt; .
+                
+                &#35; MCA | Which IDs link a task to its milestone and project, and a milestone
+                &#35; to its project. Reads the APEX Project Data sample tables (EBA_ prefix).
+                
+                map:Project a rr:TriplesMap ;
+                    rr:logicalTable [ rr:tableName "EBA_PROJECTS" ] ;
+                    rr:subjectMap [
+                        rr:template "https://example.org/mca/id/project/{ID}" ;
+                        rr:class proj:Project
+                    ] ;
+                    rr:predicateObjectMap [
+                        rr:predicate proj:sourceID ;
+                        rr:objectMap [ rr:column "ID" ; rr:datatype xsd:integer ]
+                    ] .
+                
+                map:Milestone a rr:TriplesMap ;
+                    rr:logicalTable [ rr:tableName "EBA_PROJECT_MILESTONES" ] ;
+                    rr:subjectMap [
+                        rr:template "https://example.org/mca/id/milestone/{ID}" ;
+                        rr:class proj:Milestone
+                    ] ;
+                    rr:predicateObjectMap [
+                        rr:predicate proj:sourceID ;
+                        rr:objectMap [ rr:column "ID" ; rr:datatype xsd:integer ]
+                    ] ;
+                    rr:predicateObjectMap [
+                        rr:predicate proj:belongsTo ;
+                        rr:objectMap [
+                            rr:parentTriplesMap map:Project ;
+                            rr:joinCondition [ rr:child "PROJECT_ID" ; rr:parent "ID" ]
+                        ]
+                    ] .
+                
+                map:Task a rr:TriplesMap ;
+                    rr:logicalTable [ rr:tableName "EBA_PROJECT_TASKS" ] ;
+                    rr:subjectMap [
+                        rr:template "https://example.org/mca/id/task/{ID}" ;
+                        rr:class proj:Task
+                    ] ;
+                    rr:predicateObjectMap [
+                        rr:predicate proj:sourceID ;
+                        rr:objectMap [ rr:column "ID" ; rr:datatype xsd:integer ]
+                    ] ;
+                    rr:predicateObjectMap [
+                        rr:predicate proj:contributesTo ;
+                        rr:objectMap [
+                            rr:parentTriplesMap map:Milestone ;
+                            rr:joinCondition [ rr:child "MILESTONE_ID" ; rr:parent "ID" ]
+                        ]
+                    ] ;
+                    rr:predicateObjectMap [
+                        rr:predicate proj:partOf ;
+                        rr:objectMap [
+                            rr:parentTriplesMap map:Project ;
+                            rr:joinCondition [ rr:child "PROJECT_ID" ; rr:parent "ID" ]
+                        ]
+                    ] .</pre></details><details class="mca-d"><summary><strong>project-facts-mapping.ttl</strong><span>The facts: names, dates, status and progress</span></summary><pre class="mca-code" tabindex="0">@prefix rr:   &lt;http://www.w3.org/ns/r2rml&#35;&gt; .
+                @prefix map:  &lt;https://example.org/mca/project-maps&#35;&gt; .
+                @prefix proj: &lt;https://example.org/mca/projects&#35;&gt; .
+                @prefix rdfs: &lt;http://www.w3.org/2000/01/rdf-schema&#35;&gt; .
+                @prefix xsd:  &lt;http://www.w3.org/2001/XMLSchema&#35;&gt; .
+                
+                &#35; MCA | Names, dates, project status and task progress for the knowledge graph.
+                &#35; Reads the three helper views created in project-review.sql section 7.
+                &#35; Same subject IRIs as project-mapping.ttl, so the facts join up.
+                &#35; STATUS_KEY and PROGRESS_KEY name individuals defined in projects.ttl
+                &#35; (proj:Assigned, proj:InProgress, proj:Completed, proj:Open, proj:Done).
+                
+                map:ProjectFacts a rr:TriplesMap ;
+                    rr:logicalTable [ rr:tableName "MCA_RDF_PROJECTS" ] ;
+                    rr:subjectMap [ rr:template "https://example.org/mca/id/project/{ID}" ] ;
+                    rr:predicateObjectMap [
+                        rr:predicate rdfs:label ;
+                        rr:objectMap [ rr:column "NAME" ]
+                    ] ;
+                    rr:predicateObjectMap [
+                        rr:predicate proj:hasStatus ;
+                        rr:objectMap [ rr:template "https://example.org/mca/projects&#35;{STATUS_KEY}" ]
+                    ] .
+                
+                map:MilestoneFacts a rr:TriplesMap ;
+                    rr:logicalTable [ rr:tableName "MCA_RDF_MILESTONES" ] ;
+                    rr:subjectMap [ rr:template "https://example.org/mca/id/milestone/{ID}" ] ;
+                    rr:predicateObjectMap [
+                        rr:predicate rdfs:label ;
+                        rr:objectMap [ rr:column "NAME" ]
+                    ] ;
+                    rr:predicateObjectMap [
+                        rr:predicate proj:dueDate ;
+                        rr:objectMap [ rr:column "DUE_DAY" ; rr:datatype xsd:date ]
+                    ] .
+                
+                map:TaskFacts a rr:TriplesMap ;
+                    rr:logicalTable [ rr:tableName "MCA_RDF_TASKS" ] ;
+                    rr:subjectMap [ rr:template "https://example.org/mca/id/task/{ID}" ] ;
+                    rr:predicateObjectMap [
+                        rr:predicate rdfs:label ;
+                        rr:objectMap [ rr:column "NAME" ]
+                    ] ;
+                    rr:predicateObjectMap [
+                        rr:predicate proj:endDate ;
+                        rr:objectMap [ rr:column "END_DAY" ; rr:datatype xsd:date ]
+                    ] ;
+                    rr:predicateObjectMap [
+                        rr:predicate proj:hasProgress ;
+                        rr:objectMap [ rr:template "https://example.org/mca/projects&#35;{PROGRESS_KEY}" ]
+                    ] .</pre></details>
+                ```
+        }
+        layout {
+            sequence: 10
+            slot: body
+        }
+        appearance {
+            template: @/standard
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    region sql-load (
+        name: 2. How the files become RDF in the database
+        title: 2. How the files become RDF in the database
+        type: staticContent
+        source {
+            htmlCode:
+                ```html
+                <p>You do not upload the .ttl files. Their text sits inside <code>project-review.sql</code>, as a quoted string (<code>q'~ ... ~'</code>) passed to Oracle's <code>SEM_APIS</code> package. These are the script's own sections, in the order they run.</p><details class="mca-d"><summary><strong>Section 1</strong><span>Create a private RDF network</span></summary><pre class="mca-code" tabindex="0">-- 1. Private RDF network.
+                BEGIN
+                    sem_apis.create_rdf_network(
+                        'DATA', network_owner =&gt; USER, network_name =&gt; 'MCA_PLAN_NET'
+                    );
+                END;
+                /</pre></details><details class="mca-d" open><summary><strong>Section 2</strong><span>project-mapping.ttl becomes an RDF view over the EBA_ tables</span></summary><pre class="mca-code" tabindex="0">-- 2. RDF view. This is the Turtle mapping from project-mapping.ttl. The REPLACE
+                -- adds your schema to each table name, so the graph still finds the tables when
+                -- an app (APEX) queries it as another database user.
+                BEGIN
+                    sem_apis.create_rdfview_graph(
+                        rdf_graph_name   =&gt; 'MCA_PLAN_GRAPH',
+                        tables           =&gt; NULL,
+                        r2rml_string     =&gt; REPLACE(q'~@prefix rr:   &lt;http://www.w3.org/ns/r2rml&#35;&gt; .
+                @prefix map:  &lt;https://example.org/mca/project-maps&#35;&gt; .
+                @prefix proj: &lt;https://example.org/mca/projects&#35;&gt; .
+                @prefix xsd:  &lt;http://www.w3.org/2001/XMLSchema&#35;&gt; .
+                
+                &#35; MCA | Which IDs link a task to its milestone and project, and a milestone
+                &#35; to its project. Reads the APEX Project Data sample tables (EBA_ prefix).
+                
+                map:Project a rr:TriplesMap ;
+                    rr:logicalTable [ rr:tableName "EBA_PROJECTS" ] ;
+                    rr:subjectMap [
+                        rr:template "https://example.org/mca/id/project/{ID}" ;
+                        rr:class proj:Project
+                    ] ;
+                    rr:predicateObjectMap [
+                        rr:predicate proj:sourceID ;
+                        rr:objectMap [ rr:column "ID" ; rr:datatype xsd:integer ]
+                    ] .
+                
+                map:Milestone a rr:TriplesMap ;
+                    rr:logicalTable [ rr:tableName "EBA_PROJECT_MILESTONES" ] ;
+                    rr:subjectMap [
+                        rr:template "https://example.org/mca/id/milestone/{ID}" ;
+                        rr:class proj:Milestone
+                    ] ;
+                    rr:predicateObjectMap [
+                        rr:predicate proj:sourceID ;
+                        rr:objectMap [ rr:column "ID" ; rr:datatype xsd:integer ]
+                    ] ;
+                    rr:predicateObjectMap [
+                        rr:predicate proj:belongsTo ;
+                        rr:objectMap [
+                            rr:parentTriplesMap map:Project ;
+                            rr:joinCondition [ rr:child "PROJECT_ID" ; rr:parent "ID" ]
+                        ]
+                    ] .
+                
+                map:Task a rr:TriplesMap ;
+                    rr:logicalTable [ rr:tableName "EBA_PROJECT_TASKS" ] ;
+                    rr:subjectMap [
+                        rr:template "https://example.org/mca/id/task/{ID}" ;
+                        rr:class proj:Task
+                    ] ;
+                    rr:predicateObjectMap [
+                        rr:predicate proj:sourceID ;
+                        rr:objectMap [ rr:column "ID" ; rr:datatype xsd:integer ]
+                    ] ;
+                    rr:predicateObjectMap [
+                        rr:predicate proj:contributesTo ;
+                        rr:objectMap [
+                            rr:parentTriplesMap map:Milestone ;
+                            rr:joinCondition [ rr:child "MILESTONE_ID" ; rr:parent "ID" ]
+                        ]
+                    ] ;
+                    rr:predicateObjectMap [
+                        rr:predicate proj:partOf ;
+                        rr:objectMap [
+                            rr:parentTriplesMap map:Project ;
+                            rr:joinCondition [ rr:child "PROJECT_ID" ; rr:parent "ID" ]
+                        ]
+                    ] .~',
+                                                'rr:tableName "', 'rr:tableName "' || USER || '.'),
+                        r2rml_string_fmt =&gt; 'TURTLE',
+                        network_owner    =&gt; USER,
+                        network_name     =&gt; 'MCA_PLAN_NET'
+                    );
+                END;
+                /</pre></details><details class="mca-d"><summary><strong>Section 7</strong><span>project-facts-mapping.ttl becomes a second RDF view</span></summary><pre class="mca-code" tabindex="0">-- 7. Names, dates, status and progress for the knowledge graph.
+                -- Three helper views give each project its name and status, each milestone
+                -- its due date, and each task its scheduled end and whether it is done, as
+                -- calendar dates in YYYY-MM-DD form. STATUS_KEY and PROGRESS_KEY name the
+                -- individuals in projects.ttl. A second RDF view maps them using
+                -- project-facts-mapping.ttl. Rows with a missing value produce no triple.
+                CREATE OR REPLACE VIEW mca_rdf_projects AS
+                SELECT p.id, p.name,
+                       CASE s.code
+                           WHEN 'ASSIGNED'    THEN 'Assigned'
+                           WHEN 'IN-PROGRESS' THEN 'InProgress'
+                           WHEN 'COMPLETED'   THEN 'Completed'
+                       END AS status_key
+                FROM eba_projects p
+                LEFT JOIN eba_project_status s ON s.id = p.status_id;
+                
+                CREATE OR REPLACE VIEW mca_rdf_milestones AS
+                SELECT id, project_id, name, TO_CHAR(TRUNC(due_date), 'YYYY-MM-DD') AS due_day
+                FROM eba_project_milestones;
+                
+                CREATE OR REPLACE VIEW mca_rdf_tasks AS
+                SELECT id, project_id, milestone_id, name,
+                       TO_CHAR(TRUNC(end_date), 'YYYY-MM-DD') AS end_day,
+                       CASE WHEN NVL(is_complete_yn, 'N') = 'Y' THEN 'Done' ELSE 'Open' END
+                           AS progress_key
+                FROM eba_project_tasks;
+                
+                BEGIN
+                    sem_apis.create_rdfview_graph(
+                        rdf_graph_name   =&gt; 'MCA_PLAN_FACTS',
+                        tables           =&gt; NULL,
+                        r2rml_string     =&gt; REPLACE(q'~@prefix rr:   &lt;http://www.w3.org/ns/r2rml&#35;&gt; .
+                @prefix map:  &lt;https://example.org/mca/project-maps&#35;&gt; .
+                @prefix proj: &lt;https://example.org/mca/projects&#35;&gt; .
+                @prefix rdfs: &lt;http://www.w3.org/2000/01/rdf-schema&#35;&gt; .
+                @prefix xsd:  &lt;http://www.w3.org/2001/XMLSchema&#35;&gt; .
+                
+                &#35; MCA | Names, dates, project status and task progress for the knowledge graph.
+                &#35; Reads the three helper views created in project-review.sql section 7.
+                &#35; Same subject IRIs as project-mapping.ttl, so the facts join up.
+                &#35; STATUS_KEY and PROGRESS_KEY name individuals defined in projects.ttl
+                &#35; (proj:Assigned, proj:InProgress, proj:Completed, proj:Open, proj:Done).
+                
+                map:ProjectFacts a rr:TriplesMap ;
+                    rr:logicalTable [ rr:tableName "MCA_RDF_PROJECTS" ] ;
+                    rr:subjectMap [ rr:template "https://example.org/mca/id/project/{ID}" ] ;
+                    rr:predicateObjectMap [
+                        rr:predicate rdfs:label ;
+                        rr:objectMap [ rr:column "NAME" ]
+                    ] ;
+                    rr:predicateObjectMap [
+                        rr:predicate proj:hasStatus ;
+                        rr:objectMap [ rr:template "https://example.org/mca/projects&#35;{STATUS_KEY}" ]
+                    ] .
+                
+                map:MilestoneFacts a rr:TriplesMap ;
+                    rr:logicalTable [ rr:tableName "MCA_RDF_MILESTONES" ] ;
+                    rr:subjectMap [ rr:template "https://example.org/mca/id/milestone/{ID}" ] ;
+                    rr:predicateObjectMap [
+                        rr:predicate rdfs:label ;
+                        rr:objectMap [ rr:column "NAME" ]
+                    ] ;
+                    rr:predicateObjectMap [
+                        rr:predicate proj:dueDate ;
+                        rr:objectMap [ rr:column "DUE_DAY" ; rr:datatype xsd:date ]
+                    ] .
+                
+                map:TaskFacts a rr:TriplesMap ;
+                    rr:logicalTable [ rr:tableName "MCA_RDF_TASKS" ] ;
+                    rr:subjectMap [ rr:template "https://example.org/mca/id/task/{ID}" ] ;
+                    rr:predicateObjectMap [
+                        rr:predicate rdfs:label ;
+                        rr:objectMap [ rr:column "NAME" ]
+                    ] ;
+                    rr:predicateObjectMap [
+                        rr:predicate proj:endDate ;
+                        rr:objectMap [ rr:column "END_DAY" ; rr:datatype xsd:date ]
+                    ] ;
+                    rr:predicateObjectMap [
+                        rr:predicate proj:hasProgress ;
+                        rr:objectMap [ rr:template "https://example.org/mca/projects&#35;{PROGRESS_KEY}" ]
+                    ] .~',
+                                                'rr:tableName "', 'rr:tableName "' || USER || '.'),
+                        r2rml_string_fmt =&gt; 'TURTLE',
+                        network_owner    =&gt; USER,
+                        network_name     =&gt; 'MCA_PLAN_NET'
+                    );
+                END;
+                /</pre></details>
+                ```
+        }
+        layout {
+            sequence: 20
+            slot: body
+        }
+        appearance {
+            template: @/standard
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    region sql-reason (
+        name: 3. How the database loads the meaning and reasons with it
+        title: 3. How the database loads the meaning and reasons with it
+        type: staticContent
+        source {
+            htmlCode:
+                ```html
+                <p>The ontology and the facts go into one knowledge graph. Two date rules are applied, then the OWL 2 RL reasoner works out the rest.</p><details class="mca-d" open><summary><strong>Section 8</strong><span>projects.ttl is loaded into the knowledge graph (with @prefix written as PREFIX), then the facts are copied in</span></summary><pre class="mca-code" tabindex="0">-- 8. Knowledge graph: the ontology plus a copy of the mapped facts.
+                -- 8a. Create an ordinary (stored) RDF graph. Inference needs stored triples.
+                BEGIN
+                    sem_apis.create_rdf_graph('MCA_PLAN_KB', NULL, NULL,
+                        network_owner =&gt; USER, network_name =&gt; 'MCA_PLAN_NET');
+                END;
+                /
+                
+                -- 8b. Load the ontology. This is projects.ttl, with @prefix written as PREFIX.
+                BEGIN
+                    sem_apis.update_rdf_graph(
+                        apply_rdf_graph =&gt; 'MCA_PLAN_KB',
+                        update_stmt     =&gt; q'~PREFIX proj: &lt;https://example.org/mca/projects&#35;&gt;
+                PREFIX owl: &lt;http://www.w3.org/2002/07/owl&#35;&gt;
+                PREFIX rdfs: &lt;http://www.w3.org/2000/01/rdf-schema&#35;&gt;
+                PREFIX xsd: &lt;http://www.w3.org/2001/XMLSchema&#35;&gt;
+                PREFIX time: &lt;http://www.w3.org/2006/time&#35;&gt;
+                INSERT DATA {
+                &#35; MCA | Project milestones ontology.
+                &#35; "Late is not one thing." This file names each meaning of late once, and
+                &#35; says what follows from each. project-review.sql section 8 loads these
+                &#35; statements into the database, and section 10 lets the database reason
+                &#35; with them (OWL 2 RL).
+                
+                &lt;https://example.org/mca/projects&gt; a owl:Ontology ;
+                    rdfs:label "MCA project milestones ontology"@en .
+                
+                &#35; --- The things a project manager talks about -------------------------------
+                proj:Project a owl:Class ;
+                    rdfs:label "Project"@en .
+                proj:Milestone a owl:Class ;
+                    rdfs:subClassOf time:Instant ;
+                    rdfs:label "Milestone"@en ;
+                    rdfs:comment "A milestone is a point in time: its due date."@en .
+                proj:Task a owl:Class ;
+                    rdfs:subClassOf time:ProperInterval ;
+                    rdfs:label "Task"@en ;
+                    rdfs:comment "A task has a beginning and an end, and begins before it ends."@en .
+                
+                &#35; --- Where a project and a task stand ----------------------------------------
+                proj:ProjectStatus a owl:Class ;
+                    rdfs:label "Project status"@en .
+                proj:Assigned   a proj:ProjectStatus ; rdfs:label "Assigned"@en .
+                proj:InProgress a proj:ProjectStatus ; rdfs:label "In progress"@en .
+                proj:Completed  a proj:ProjectStatus ; rdfs:label "Completed"@en .
+                
+                proj:TaskProgress a owl:Class ;
+                    rdfs:label "Task progress"@en .
+                proj:Open a proj:TaskProgress ; rdfs:label "Open"@en .
+                proj:Done a proj:TaskProgress ; rdfs:label "Done"@en .
+                
+                &#35; --- How they relate ---------------------------------------------------------
+                proj:contributesTo a owl:ObjectProperty ;
+                    rdfs:domain proj:Task ;
+                    rdfs:range proj:Milestone ;
+                    rdfs:label "contributes to"@en .
+                proj:hasContributingTask a owl:ObjectProperty ;
+                    owl:inverseOf proj:contributesTo ;
+                    rdfs:label "has contributing task"@en .
+                proj:belongsTo a owl:ObjectProperty ;
+                    rdfs:domain proj:Milestone ;
+                    rdfs:range proj:Project ;
+                    rdfs:label "belongs to"@en .
+                proj:hasMilestone a owl:ObjectProperty ;
+                    owl:inverseOf proj:belongsTo ;
+                    rdfs:label "has milestone"@en .
+                proj:partOf a owl:ObjectProperty ;
+                    rdfs:domain proj:Task ;
+                    rdfs:range proj:Project ;
+                    rdfs:label "part of"@en ;
+                    rdfs:comment "Every task belongs to a project, even one with no milestone."@en .
+                proj:hasTask a owl:ObjectProperty ;
+                    owl:inverseOf proj:partOf ;
+                    rdfs:label "has task"@en .
+                proj:hasStatus a owl:ObjectProperty ;
+                    rdfs:domain proj:Project ;
+                    rdfs:range proj:ProjectStatus ;
+                    rdfs:label "has status"@en .
+                proj:hasProgress a owl:ObjectProperty ;
+                    rdfs:domain proj:Task ;
+                    rdfs:range proj:TaskProgress ;
+                    rdfs:label "has progress"@en .
+                proj:dueDate a owl:DatatypeProperty ;
+                    rdfs:domain proj:Milestone ;
+                    rdfs:range xsd:date ;
+                    rdfs:label "due date"@en .
+                proj:endDate a owl:DatatypeProperty ;
+                    rdfs:domain proj:Task ;
+                    rdfs:range xsd:date ;
+                    rdfs:label "scheduled end"@en .
+                proj:sourceID a owl:DatatypeProperty ;
+                    rdfs:range xsd:integer .
+                
+                &#35; --- Live and finished work (read from the status columns) -------------------
+                proj:ActiveProject a owl:Class ;
+                    rdfs:subClassOf proj:Project ;
+                    rdfs:label "Active project"@en .
+                proj:CompletedProject a owl:Class ;
+                    rdfs:subClassOf proj:Project ;
+                    owl:disjointWith proj:ActiveProject ;
+                    rdfs:label "Completed project"@en .
+                proj:StatusAssigned a owl:Restriction ;
+                    owl:onProperty proj:hasStatus ; owl:hasValue proj:Assigned ;
+                    rdfs:subClassOf proj:ActiveProject .
+                proj:StatusInProgress a owl:Restriction ;
+                    owl:onProperty proj:hasStatus ; owl:hasValue proj:InProgress ;
+                    rdfs:subClassOf proj:ActiveProject .
+                proj:StatusCompleted a owl:Restriction ;
+                    owl:onProperty proj:hasStatus ; owl:hasValue proj:Completed ;
+                    rdfs:subClassOf proj:CompletedProject .
+                
+                proj:OpenTask a owl:Class ;
+                    rdfs:subClassOf proj:Task ;
+                    rdfs:label "Open task"@en .
+                proj:DoneTask a owl:Class ;
+                    rdfs:subClassOf proj:Task ;
+                    owl:disjointWith proj:OpenTask ;
+                    rdfs:label "Done task"@en .
+                proj:ProgressOpen a owl:Restriction ;
+                    owl:onProperty proj:hasProgress ; owl:hasValue proj:Open ;
+                    rdfs:subClassOf proj:OpenTask .
+                proj:ProgressDone a owl:Restriction ;
+                    owl:onProperty proj:hasProgress ; owl:hasValue proj:Done ;
+                    rdfs:subClassOf proj:DoneTask .
+                
+                &#35; --- The agreed rules (section 9 applies them to the dates) ------------------
+                &#35; Rule 1, planned late: a task should end on or before the milestone it
+                &#35; contributes to. A task that ends later "finishes after" that milestone.
+                proj:finishesAfter a owl:ObjectProperty ;
+                    rdfs:domain proj:Task ;
+                    rdfs:range proj:Milestone ;
+                    rdfs:label "finishes after"@en .
+                proj:hasLateTask a owl:ObjectProperty ;
+                    owl:inverseOf proj:finishesAfter ;
+                    rdfs:label "has late task"@en .
+                &#35; Rule 2, past its end: on the review date, the task's scheduled end has gone.
+                &#35; On its own that is not a problem: a done task is meant to be past its end.
+                proj:PastScheduledEnd a owl:Class ;
+                    rdfs:subClassOf proj:Task ;
+                    rdfs:label "Past its scheduled end"@en .
+                
+                &#35; --- Meanings of late (inferred, never stored in a table) --------------------
+                &#35; Late task: planned to finish after its milestone.
+                proj:LateTask a owl:Class ;
+                    rdfs:subClassOf proj:Task ;
+                    rdfs:label "Late task"@en ;
+                    rdfs:comment "Planned to finish after the milestone it contributes to."@en .
+                proj:FinishesAfterSomeMilestone a owl:Restriction ;
+                    owl:onProperty proj:finishesAfter ;
+                    owl:someValuesFrom proj:Milestone ;
+                    rdfs:subClassOf proj:LateTask .
+                
+                &#35; Overdue task: still open, and its scheduled end has passed.
+                proj:OverdueTask a owl:Class ;
+                    rdfs:subClassOf proj:Task ;
+                    rdfs:label "Overdue task"@en ;
+                    rdfs:comment "Still open after its scheduled end."@en .
+                [ owl:intersectionOf ( proj:OpenTask proj:PastScheduledEnd ) ]
+                    rdfs:subClassOf proj:OverdueTask .
+                
+                &#35; A milestone with a late or an overdue task is a milestone at risk.
+                proj:MilestoneAtRisk a owl:Class ;
+                    rdfs:subClassOf proj:Milestone ;
+                    rdfs:label "Milestone at risk"@en .
+                proj:HasSomeLateTask a owl:Restriction ;
+                    owl:onProperty proj:hasLateTask ;
+                    owl:someValuesFrom proj:Task ;
+                    rdfs:subClassOf proj:MilestoneAtRisk .
+                proj:HasSomeOverdueTask a owl:Restriction ;
+                    owl:onProperty proj:hasContributingTask ;
+                    owl:someValuesFrom proj:OverdueTask ;
+                    rdfs:subClassOf proj:MilestoneAtRisk .
+                
+                &#35; Building blocks for the project-level definitions below.
+                proj:HasSomeMilestoneAtRisk a owl:Restriction ;
+                    owl:onProperty proj:hasMilestone ;
+                    owl:someValuesFrom proj:MilestoneAtRisk .
+                proj:HasSomeOverdueWork a owl:Restriction ;
+                    owl:onProperty proj:hasTask ;
+                    owl:someValuesFrom proj:OverdueTask .
+                proj:HasSomeOpenTask a owl:Restriction ;
+                    owl:onProperty proj:hasTask ;
+                    owl:someValuesFrom proj:OpenTask .
+                
+                &#35; Project at risk: still live, with a milestone at risk or overdue work.
+                proj:ProjectAtRisk a owl:Class ;
+                    rdfs:subClassOf proj:ActiveProject ;
+                    rdfs:label "Project at risk"@en ;
+                    rdfs:comment "Live work that needs attention now."@en .
+                [ owl:intersectionOf ( proj:ActiveProject proj:HasSomeMilestoneAtRisk ) ]
+                    rdfs:subClassOf proj:ProjectAtRisk .
+                [ owl:intersectionOf ( proj:ActiveProject proj:HasSomeOverdueWork ) ]
+                    rdfs:subClassOf proj:ProjectAtRisk .
+                
+                &#35; Delivered late: finished, but a milestone slipped on the way.
+                proj:DeliveredLate a owl:Class ;
+                    rdfs:subClassOf proj:CompletedProject ;
+                    rdfs:label "Delivered late"@en ;
+                    rdfs:comment "History to learn from, not a risk to act on."@en .
+                [ owl:intersectionOf ( proj:CompletedProject proj:HasSomeMilestoneAtRisk ) ]
+                    rdfs:subClassOf proj:DeliveredLate .
+                
+                &#35; --- When the record contradicts itself --------------------------------------
+                proj:StatusConflict a owl:Class ;
+                    rdfs:subClassOf proj:Project ;
+                    rdfs:label "Status needs review"@en ;
+                    rdfs:comment "Marked completed, but still has open tasks."@en .
+                [ owl:intersectionOf ( proj:CompletedProject proj:HasSomeOpenTask ) ]
+                    rdfs:subClassOf proj:StatusConflict .
+                }~',
+                        network_owner   =&gt; USER,
+                        network_name    =&gt; 'MCA_PLAN_NET'
+                    );
+                END;
+                /
+                
+                -- 8c. Copy the facts from both RDF views into the knowledge graph,
+                -- one view at a time (a single call with both views copies only the first).
+                BEGIN
+                    FOR v IN (SELECT 'MCA_PLAN_GRAPH' AS graph_name FROM dual
+                              UNION ALL SELECT 'MCA_PLAN_FACTS' FROM dual) LOOP
+                        sem_apis.update_rdf_graph(
+                            apply_rdf_graph  =&gt; 'MCA_PLAN_KB',
+                            update_stmt      =&gt; 'INSERT { ?s ?p ?o } WHERE { ?s ?p ?o }',
+                            match_rdf_graphs =&gt; sem_models(v.graph_name),
+                            network_owner    =&gt; USER,
+                            network_name     =&gt; 'MCA_PLAN_NET'
+                        );
+                    END LOOP;
+                END;
+                /</pre></details><details class="mca-d"><summary><strong>Section 9</strong><span>Apply the two date rules: planned late, and past its end</span></summary><pre class="mca-code" tabindex="0">-- 9. Apply the two agreed date rules. OWL 2 RL cannot compare dates, so the
+                -- comparisons happen here and the ontology takes it from there.
+                -- 9a. Rule 1, planned late: a task that ends after the due date of the
+                -- milestone it contributes to "finishes after" that milestone.
+                -- Finishing on the due date is on time. Missing dates assert nothing.
+                BEGIN
+                    sem_apis.update_rdf_graph(
+                        apply_rdf_graph =&gt; 'MCA_PLAN_KB',
+                        update_stmt     =&gt; q'~PREFIX proj: &lt;https://example.org/mca/projects&#35;&gt;
+                INSERT { ?task proj:finishesAfter ?milestone }
+                WHERE {
+                    ?task proj:contributesTo ?milestone ;
+                          proj:endDate ?task_end .
+                    ?milestone proj:dueDate ?due .
+                    FILTER (?task_end &gt; ?due)
+                }~',
+                        network_owner   =&gt; USER,
+                        network_name    =&gt; 'MCA_PLAN_NET'
+                    );
+                END;
+                /
+                
+                -- 9b. Rule 2, past its end: on the review date (today), a task whose
+                -- scheduled end is before today is past its scheduled end. Whether that
+                -- matters (open or done) is left to the ontology. The review date is fixed
+                -- when you run this step: rerun 9b and section 10 to review another day.
+                DECLARE
+                    review_day CONSTANT VARCHAR2(10) := TO_CHAR(TRUNC(SYSDATE), 'YYYY-MM-DD');
+                BEGIN
+                    sem_apis.update_rdf_graph(
+                        apply_rdf_graph =&gt; 'MCA_PLAN_KB',
+                        update_stmt     =&gt; REPLACE(q'~PREFIX proj: &lt;https://example.org/mca/projects&#35;&gt;
+                PREFIX xsd: &lt;http://www.w3.org/2001/XMLSchema&#35;&gt;
+                INSERT { ?task a proj:PastScheduledEnd }
+                WHERE {
+                    ?task proj:endDate ?task_end .
+                    FILTER (?task_end &lt; "__REVIEW_DAY__"^^xsd:date)
+                }~', '__REVIEW_DAY__', review_day),
+                        network_owner   =&gt; USER,
+                        network_name    =&gt; 'MCA_PLAN_NET'
+                    );
+                    dbms_output.put_line('Review date: ' || review_day);
+                END;
+                /</pre></details><details class="mca-d"><summary><strong>Section 10</strong><span>Let the database reason: nobody types in which projects are at risk</span></summary><pre class="mca-code" tabindex="0">-- 10. Let the database reason with the ontology (OWL 2 RL rules).
+                -- This derives Late task, Overdue task, Milestone at risk, Project at risk,
+                -- Delivered late and Status needs review. If you rerun section 8c or 9,
+                -- drop and re-create this inferred graph (see section 12).
+                BEGIN
+                    sem_apis.create_inferred_graph(
+                        'MCA_PLAN_INF',
+                        sem_models('MCA_PLAN_KB'),
+                        sem_rulebases('OWL2RL'),
+                        network_owner =&gt; USER,
+                        network_name  =&gt; 'MCA_PLAN_NET'
+                    );
+                END;
+                /</pre></details>
+                ```
+        }
+        layout {
+            sequence: 30
+            slot: body
+        }
+        appearance {
+            template: @/standard
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    region sparql (
+        name: 4. An example SPARQL query
+        title: 4. An example SPARQL query
+        type: staticContent
+        source {
+            htmlCode:
+                ```html
+                <p>SPARQL asks the graph for patterns. This one reads: find every <code>?project</code> the reasoner placed in one of three classes, with the class's own name and meaning. No table stores these classes.</p><div class="mca-2"><div><h3 class="mca-h">The SPARQL query</h3><pre class="mca-code" tabindex="0">PREFIX proj: &lt;https://example.org/mca/projects&#35;&gt;
+                PREFIX rdfs: &lt;http://www.w3.org/2000/01/rdf-schema&#35;&gt;
+                SELECT ?project_key ?project_name ?standing ?meaning WHERE {
+                    ?project a ?class ;
+                             proj:sourceID ?project_key ;
+                             rdfs:label ?project_name .
+                    FILTER (?class IN (proj:ProjectAtRisk, proj:DeliveredLate,
+                                       proj:StatusConflict))
+                    ?class rdfs:label ?standing ; rdfs:comment ?meaning .
+                }</pre></div><div><h3 class="mca-h">The same query, ready for the SQL window</h3><pre class="mca-code" tabindex="0"><b>SELECT standing, project_name, meaning, project_key
+                FROM TABLE(SEM_MATCH(
+                '</b>PREFIX proj: &lt;https://example.org/mca/projects&#35;&gt;
+                PREFIX rdfs: &lt;http://www.w3.org/2000/01/rdf-schema&#35;&gt;
+                SELECT ?project_key ?project_name ?standing ?meaning WHERE {
+                    ?project a ?class ;
+                             proj:sourceID ?project_key ;
+                             rdfs:label ?project_name .
+                    FILTER (?class IN (proj:ProjectAtRisk, proj:DeliveredLate,
+                                       proj:StatusConflict))
+                    ?class rdfs:label ?standing ; rdfs:comment ?meaning .
+                }<b>',
+                SEM_MODELS('MCA_PLAN_KB'),
+                SEM_RULEBASES('OWL2RL'),
+                NULL, NULL, NULL, NULL, NULL, NULL,
+                'MCA_DEMO', 'MCA_PLAN_NET'))
+                ORDER BY standing, project_name</b></pre></div></div><p>The SQL window only runs SQL, so Oracle's <code>SEM_MATCH</code> function carries the SPARQL as text. The bold lines are the SQL around it:</p><ul><li><code>SEM_MODELS('MCA_PLAN_KB')</code> is the graph to search: the ontology and the facts.</li><li><code>SEM_RULEBASES('OWL2RL')</code> turns the reasoning on.</li><li><code>'MCA_DEMO', 'MCA_PLAN_NET'</code> are the owner and name of the RDF network.</li></ul><p><strong>Try it:</strong> copy the SQL into SQL Workshop &gt; SQL Commands and run it. Then change <code>SEM_RULEBASES('OWL2RL')</code> to <code>NULL</code> and run it again. With the reasoning off, no rows come back.</p>
+                ```
+        }
+        layout {
+            sequence: 40
+            slot: body
+        }
+        appearance {
+            template: @/standard
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    region sparql-result (
+        name: What the query returns now
+        title: What the query returns now
+        type: classicReport
+        source {
+            location: localDatabase
+            type: sqlQuery
+            sqlQuery:
+                ```sql
+                select standing, project_name, meaning
+                from mca_project_standing
+                order by case standing when 'Project at risk' then 1
+                                       when 'Status needs review' then 2
+                                       else 3 end, project_name
+                ```
+        }
+        layout {
+            sequence: 50
+            slot: body
+        }
+        appearance {
+            template: @/standard
+            templateOptions: #DEFAULT#
+        }
+        reportLayout {
+            numberOfRows: 50
+        }
+        componentAppearance {
+            template: @/standard
+            templateOptions: [
+                #DEFAULT#
+                t-Report--stretch
+                t-Report--rowHighlight
+                t-Report--hideNoPagination
+            ]
+        }
+        messages {
+            whenNoDataFound: No rows today.
+        }
+
+        column STANDING (
+            reportColumnQueryId: 1
+            derivedColumn: N
+            heading {
+                heading: ?standing
+            }
+            layout {
+                sequence: 1
+            }
+        )
+
+        column PROJECT_NAME (
+            reportColumnQueryId: 2
+            derivedColumn: N
+            heading {
+                heading: ?project_name
+            }
+            layout {
+                sequence: 2
+            }
+        )
+
+        column MEANING (
+            reportColumnQueryId: 3
+            derivedColumn: N
+            heading {
+                heading: ?meaning
+            }
+            layout {
+                sequence: 3
+            }
+        )
+    )
+
+    region question (
+        name: 5. An example business question
+        title: 5. An example business question
+        type: dynamicContent
+        source {
+            plsqlFunctionBody:
+                ```plsql
+                declare
+                    l_flagged number;
+                    l_risk    number;
+                    l_names   varchar2(4000);
+                begin
+                    select count(distinct project_id) into l_flagged from mca_milestone_review;
+                    select count(*), listagg(project_name, ', ') within group (order by project_name)
+                      into l_risk, l_names
+                      from (select distinct project_name from mca_projects_at_risk);
+                    return '<p class="mca-q">Which projects need attention now, and why?</p>'
+                        || '<p><strong>Without the ontology:</strong> a plain date check flags ' || l_flagged
+                        || ' project(s), finished ones included.</p>'
+                        || '<p><strong>With the ontology:</strong> &quot;needs attention now&quot; means <em>Project at risk</em>: '
+                        || 'an active project with a milestone at risk or overdue work.</p>'
+                        || '<p class="mca-a"><strong>Answer today:</strong> '
+                        || case when l_risk = 0 then 'no project needs attention.'
+                                else l_risk || case when l_risk = 1 then ' project needs' else ' projects need' end
+                                     || ' attention: ' || apex_escape.html(l_names) || '. The table below gives the reason for each.' end || '</p>'
+                        || '<p><a href="' || apex_escape.html_attribute(apex_page.get_url(p_page => 7))
+                        || '">Ask it in your own words on Ask the Ontology +</a></p>';
+                end;
+                ```
+        }
+        layout {
+            sequence: 60
+            slot: body
+        }
+        appearance {
+            template: @/standard
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    region question-result (
+        name: The result, with the reason for each project
+        title: The result, with the reason for each project
+        type: classicReport
+        source {
+            location: localDatabase
+            type: sqlQuery
+            sqlQuery:
+                ```sql
+                select project_name, reason, task_name, milestone_name
+                from mca_projects_at_risk
+                order by project_name, reason, task_name
+                ```
+        }
+        layout {
+            sequence: 70
+            slot: body
+        }
+        appearance {
+            template: @/standard
+            templateOptions: #DEFAULT#
+        }
+        reportLayout {
+            numberOfRows: 50
+        }
+        componentAppearance {
+            template: @/standard
+            templateOptions: [
+                #DEFAULT#
+                t-Report--stretch
+                t-Report--rowHighlight
+                t-Report--hideNoPagination
+            ]
+        }
+        messages {
+            whenNoDataFound: No rows today.
+        }
+
+        column PROJECT_NAME (
+            reportColumnQueryId: 1
+            derivedColumn: N
+            heading {
+                heading: Project
+            }
+            layout {
+                sequence: 1
+            }
+        )
+
+        column REASON (
+            reportColumnQueryId: 2
+            derivedColumn: N
+            heading {
+                heading: Why
+            }
+            layout {
+                sequence: 2
+            }
+        )
+
+        column TASK_NAME (
+            reportColumnQueryId: 3
+            derivedColumn: N
+            heading {
+                heading: Task behind it
+            }
+            layout {
+                sequence: 3
+            }
+        )
+
+        column MILESTONE_NAME (
+            reportColumnQueryId: 4
+            derivedColumn: N
+            heading {
+                heading: Milestone
+            }
+            layout {
+                sequence: 4
+            }
+        )
+    )
+
+    region question-sparql (
+        name: The SPARQL behind this answer
+        title: The SPARQL behind this answer
+        type: staticContent
+        source {
+            htmlCode:
+                ```html
+                <details class="mca-d"><summary><strong>Show the query</strong><span>Section 11a of project-review.sql</span></summary><pre class="mca-code" tabindex="0">PREFIX proj: &lt;https://example.org/mca/projects&#35;&gt;
+                PREFIX rdfs: &lt;http://www.w3.org/2000/01/rdf-schema&#35;&gt;
+                SELECT ?project_key ?project_name ?status ?reason
+                       ?milestone_name ?task_key ?task_name WHERE {
+                    ?project a proj:ProjectAtRisk ;
+                             proj:sourceID ?project_key ;
+                             rdfs:label ?project_name .
+                    proj:ProjectAtRisk rdfs:label ?status .
+                    ?task proj:partOf ?project ;
+                          a ?kind ;
+                          proj:sourceID ?task_key ;
+                          rdfs:label ?task_name .
+                    FILTER (?kind IN (proj:LateTask, proj:OverdueTask))
+                    ?kind rdfs:label ?reason .
+                    OPTIONAL { ?task proj:contributesTo ?milestone .
+                               ?milestone rdfs:label ?milestone_name }
+                }</pre></details>
+                ```
+        }
+        layout {
+            sequence: 80
+            slot: body
+        }
+        appearance {
+            template: @/standard
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    region two-ways (
+        name: 6. Two ways to ask the ontology
+        title: 6. Two ways to ask the ontology
+        type: staticContent
+        source {
+            htmlCode:
+                ```html
+                <p>Both pages take a question in plain English and give a plain-English answer with its sources. The difference is what the AI model writes to find that answer, and where the reasoning happens. Here is the same question, which projects are at risk, both ways:</p><div class="mca-2"><div><h3 class="mca-h"><a href="f?p=&APP_ID.:7:&SESSION.">Ask the Ontology +</a> (page 7): SQL over the conclusions</h3><pre class="mca-code" tabindex="0">SELECT project_ref, project_name, standing
+                FROM mca_qa_project
+                WHERE standing LIKE '%Project at risk%'</pre><ul><li>The reasoner's conclusions are already in a column, <code>STANDING</code>, so the model writes ordinary SQL.</li><li>People, budgets and costs are there too.</li><li><strong>Best for:</strong> everyday business questions.</li></ul></div><div><h3 class="mca-h"><a href="f?p=&APP_ID.:8:&SESSION.">Ask the Ontology (SPARQL)</a> (page 8): SPARQL over the graph</h3><pre class="mca-code" tabindex="0">PREFIX proj: &lt;https://example.org/mca/projects&#35;&gt;
+                PREFIX rdfs: &lt;http://www.w3.org/2000/01/rdf-schema&#35;&gt;
+                SELECT ?project ?project_name WHERE {
+                    ?project a proj:ProjectAtRisk ;
+                             rdfs:label ?project_name .
+                }</pre><ul><li>The model asks the graph itself, and the OWL 2 RL conclusions are used as the query runs.</li><li>People, budgets and costs are not in the graph.</li><li><strong>Best for:</strong> showing a technical audience RDF and OWL at work.</li></ul></div></div><p>On either page, open <strong>How this was answered</strong> to see the query the model wrote and the rows it got back.</p>
+                ```
+        }
+        layout {
+            sequence: 90
+            slot: body
+        }
+        appearance {
+            template: @/standard
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    region in-the-app (
+        name: 7. Where you meet the ontology in this app
+        title: 7. Where you meet the ontology in this app
+        type: staticContent
+        source {
+            htmlCode:
+                ```html
+                <p>One set of definitions feeds every page marked Yes. Pages 2 and 6 are there to compare. Select a page to open it.</p><div style="overflow-x:auto"><table class="mca-t"><thead><tr><th scope="col">Page</th><th scope="col">What it uses</th><th scope="col">Uses the reasoning?</th></tr></thead><tbody><tr><td>1. <a href="f?p=&APP_ID.:1:&SESSION.">Late is not one thing</a></td><td>Reports built on the two SPARQL queries on this page</td><td>Yes</td></tr><tr><td>2. <a href="f?p=&APP_ID.:2:&SESSION.">Schedule clashes</a></td><td>The links in the RDF graph, then a plain date check</td><td>No: this is the 'before' picture</td></tr><tr><td>3. <a href="f?p=&APP_ID.:3:&SESSION.">Explain a project</a></td><td>Every conclusion about one project, its milestones and tasks</td><td>Yes</td></tr><tr><td>4. <a href="f?p=&APP_ID.:4:&SESSION.">Ask the ontology</a></td><td>The definitions and conclusions are given to the model with your question</td><td>Yes</td></tr><tr><td>5. <a href="f?p=&APP_ID.:5:&SESSION.">Meaning search</a></td><td>Searches the definitions and conclusions by meaning, with tasks and comments</td><td>Yes</td></tr><tr><td>6. <a href="f?p=&APP_ID.:6:&SESSION.">Ask the Project</a></td><td>None: the model writes SQL over the raw tables and decides for itself what late means</td><td>No: compare it with pages 7 and 8</td></tr><tr class=mca-hi><td>7. <a href="f?p=&APP_ID.:7:&SESSION.">Ask the Ontology +</a></td><td>The model writes SQL over views that carry the conclusions</td><td>Yes</td></tr><tr class=mca-hi><td>8. <a href="f?p=&APP_ID.:8:&SESSION.">Ask the Ontology (SPARQL)</a></td><td>The model writes SPARQL over the graph</td><td>Yes</td></tr></tbody></table></div><p>In an answer on page 7 or 8, you can also open the record of any project, milestone or task it cites, to see what the ontology concludes about it.</p>
+                ```
+        }
+        layout {
+            sequence: 100
+            slot: body
+        }
+        appearance {
+            template: @/standard
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    region objects (
+        name: 8. What the MCA_ objects in the schema are for
+        title: 8. What the MCA_ objects in the schema are for
+        type: staticContent
+        source {
+            htmlCode:
+                ```html
+                <h3 class="mca-h">The kit is applied knowledge</h3><p>The kit is <code>project-review.sql</code> and the three .ttl files. It takes what people know about projects, writes it down so a database can use it, and so decides what needs to be created:</p><div style="overflow-x:auto"><table class="mca-t"><thead><tr><th scope="col">What we know</th><th scope="col">Where the kit writes it down</th><th scope="col">What gets created</th></tr></thead><tbody><tr><td>What the words mean: task, milestone, and each kind of late</td><td>projects.ttl</td><td>The knowledge graph (section 8), and the standings views that read it (section 11)</td></tr><tr><td>Which tables hold the links and the facts</td><td>project-mapping.ttl and project-facts-mapping.ttl</td><td>Two RDF views over the EBA_ tables, and three small feeder views (sections 2 and 7)</td></tr><tr><td>The date rules: planned late, and past its end</td><td>project-review.sql, section 9</td><td>Extra facts in the graph. No new objects</td></tr><tr><td>What follows from all of that</td><td>project-review.sql, section 10: run the reasoner</td><td>The inferred graph, with every conclusion</td></tr><tr><td>What people want to ask</td><td>project-review.sql, sections 3 and 11</td><td>MCA_MILESTONE_REVIEW, MCA_PROJECTS_AT_RISK and MCA_PROJECT_STANDING</td></tr></tbody></table></div><p>Change the knowledge, rerun the kit, and the answers change with it. For a different subject, such as assets or cases, you would write new .ttl files and follow the same steps.</p><p>Two other things add objects. Oracle builds its own network when the kit asks for one, and this app adds views, tables and code for its pages. The <strong>Decided by</strong> column in the list below shows which it was for each object.</p><h3 class="mca-h">How to read the groups</h3><p>The app reads group 1, <strong>the ontology's answers</strong>, much as you would use data products: ready-made views that any SQL tool can query.</p><p>A view stores nothing, so the views are not what makes the queries fast. The speed comes from what is stored: the reasoner's conclusions, saved once in the RDF network (group 6), and the small copies in group 2.</p><p>Leave group 6 alone. Oracle manages it, and changing it by hand can break the graph.</p>
+                ```
+        }
+        layout {
+            sequence: 110
+            slot: body
+        }
+        appearance {
+            template: @/standard
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    region object-groups (
+        name: The groups
+        title: The groups
+        type: classicReport
+        source {
+            location: localDatabase
+            type: sqlQuery
+            sqlQuery:
+                ```sql
+                select group_name, count(*) objects, count(case when object_type = 'Table' then 1 end) tables_, count(case when object_type = 'View' then 1 end) views_,
+                       count(case when object_type not in ('Table', 'View') then 1 end) other_
+                from mca_object_guide
+                group by group_no, group_name
+                order by group_no
+                ```
+        }
+        layout {
+            sequence: 120
+            slot: body
+        }
+        appearance {
+            template: @/standard
+            templateOptions: #DEFAULT#
+        }
+        reportLayout {
+            numberOfRows: 50
+        }
+        componentAppearance {
+            template: @/standard
+            templateOptions: [
+                #DEFAULT#
+                t-Report--stretch
+                t-Report--rowHighlight
+                t-Report--hideNoPagination
+            ]
+        }
+        messages {
+            whenNoDataFound: No rows today.
+        }
+
+        column GROUP_NAME (
+            reportColumnQueryId: 1
+            derivedColumn: N
+            heading {
+                heading: Group
+            }
+            layout {
+                sequence: 1
+            }
+        )
+
+        column OBJECTS (
+            reportColumnQueryId: 2
+            derivedColumn: N
+            heading {
+                heading: Objects
+            }
+            layout {
+                sequence: 2
+            }
+        )
+
+        column TABLES_ (
+            reportColumnQueryId: 3
+            derivedColumn: N
+            heading {
+                heading: Tables
+            }
+            layout {
+                sequence: 3
+            }
+        )
+
+        column VIEWS_ (
+            reportColumnQueryId: 4
+            derivedColumn: N
+            heading {
+                heading: Views
+            }
+            layout {
+                sequence: 4
+            }
+        )
+
+        column OTHER_ (
+            reportColumnQueryId: 5
+            derivedColumn: N
+            heading {
+                heading: Code and other
+            }
+            layout {
+                sequence: 5
+            }
+        )
+    )
+
+    region object-list (
+        name: Every MCA_ object
+        title: Every MCA_ object
+        type: interactiveReport
+        source {
+            location: localDatabase
+            type: sqlQuery
+            sqlQuery:
+                ```sql
+                select group_name, object_name, object_type, holds_data, decided_by, purpose
+                from mca_object_guide
+                order by group_no, object_type, object_name
+                ```
+        }
+        layout {
+            sequence: 130
+            slot: body
+        }
+        appearance {
+            template: @/standard
+            templateOptions: #DEFAULT#
+        }
+        pagination {
+            type: rowRangesXToYOfZ
+        }
+        messages {
+            whenNoDataFound: No objects match. Search for a name or a word, such as STANDING.
+        }
+        actionsMenu {
+            subscription: false
+        }
+
+        column GROUP_NAME (
+            type: plainText
+            heading {
+                heading: Group
+            }
+            layout {
+                sequence: 1
+            }
+            source {
+                dataType: varchar2
+            }
+        )
+
+        column OBJECT_NAME (
+            type: plainText
+            heading {
+                heading: Object
+            }
+            layout {
+                sequence: 2
+            }
+            source {
+                dataType: varchar2
+            }
+        )
+
+        column OBJECT_TYPE (
+            type: plainText
+            heading {
+                heading: Type
+            }
+            layout {
+                sequence: 3
+            }
+            source {
+                dataType: varchar2
+            }
+        )
+
+        column HOLDS_DATA (
+            type: plainText
+            heading {
+                heading: Data
+            }
+            layout {
+                sequence: 4
+            }
+            source {
+                dataType: varchar2
+            }
+        )
+
+        column DECIDED_BY (
+            type: plainText
+            heading {
+                heading: Decided by
+            }
+            layout {
+                sequence: 5
+            }
+            source {
+                dataType: varchar2
+            }
+        )
+
+        column PURPOSE (
+            type: plainText
+            heading {
+                heading: What it is for
+            }
+            layout {
+                sequence: 6
+            }
+            source {
+                dataType: varchar2
+            }
+        )
+    )
+
+)

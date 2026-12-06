@@ -1,0 +1,290 @@
+page 13 (
+    name: AI prices and budget
+    alias: AI-PRICES-AND-BUDGET
+    title: AI prices and budget
+    appearance {
+        pageTemplate: @/standard
+        templateOptions: #DEFAULT#
+    }
+    navigation {
+        cursorFocus: doNotFocusCursor
+        warnOnUnsavedChanges: false
+    }
+    css {
+        inline: ".mca-ops-tiles{display:flex;flex-wrap:wrap;gap:.75rem;margin-bottom:1rem}.mca-ops-tile{flex:1 1 170px;display:flex;flex-direction:column;padding:.7rem .9rem;border:1px solid #e3e3e3;border-left:4px solid #1a73b8;border-radius:6px;background:#fff;color:inherit;text-decoration:none}a.mca-ops-tile:hover,a.mca-ops-tile:focus{background:#f3f7fb;text-decoration:none;color:inherit}.mca-ops-v{font-size:1.55rem;font-weight:700;line-height:1.2}.mca-ops-l{font-weight:600;margin-top:.15rem}.mca-ops-s{font-size:.75rem;color:#666;margin-top:.2rem}.mca-ops-ok{border-left-color:#2e7d32}.mca-ops-attention{border-left-color:#e0a000}.mca-ops-failed{border-left-color:#c62828}.mca-ops-t{width:100%;border-collapse:collapse;font-size:.8125rem;margin-bottom:1rem}.mca-ops-t th,.mca-ops-t td{padding:.35rem .5rem;border-bottom:1px solid #e6e6e6;text-align:left;vertical-align:top}.mca-ops-t .n{text-align:right}.mca-ops-row-failed td{background:#fdeeee}.mca-ops-row-attention td{background:#fdf7e8}.mca-ops-h{font-size:.9rem;font-weight:600;margin:1rem 0 .5rem}.mca-ops-cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:1rem}.mca-ops-note{font-size:.75rem;color:#666}.mca-ops-bad{color:#c62828;font-size:.75rem}.mca-ops-none{color:#bbb}.mca-ops-scroll{overflow-x:auto}"
+    }
+    security {
+        authorizationScheme: @ai-ops-admin
+        pageAccessProtection: argumentsMustHaveChecksum
+        browserCache: false
+    }
+
+    region prices (
+        name: AI prices
+        title: AI prices
+        type: dynamicContent
+        source {
+            plsqlFunctionBody: return mca_ai_ops.prices_html;
+        }
+        layout {
+            sequence: 10
+            slot: body
+        }
+        appearance {
+            template: @/standard
+            templateOptions: #DEFAULT#
+        }
+    )
+    region budget (
+        name: Monthly budget
+        title: Monthly budget
+        type: dynamicContent
+        source {
+            plsqlFunctionBody: return mca_ai_ops.budget_html;
+        }
+        layout {
+            sequence: 20
+            slot: body
+        }
+        appearance {
+            template: @/standard
+            templateOptions: #DEFAULT#
+        }
+    )
+    pageItem P13_MODEL (
+        type: selectList
+        label {
+            label: Model
+        }
+        lov {
+            type: sqlQuery
+            sqlQuery: select m d, m r from (select model_name m from apex_workspace_ai_services where model_name is not null union select model_id from mca_ai_call where layer = 'LLM' and model_id is not null union select model_id from mca_ai_price) order by 1
+            displayExtraValues: false
+            nullDisplayValue: - Choose a model -
+        }
+        layout {
+            sequence: 10
+            region: @prices
+            slot: regionBody
+        }
+        appearance {
+            template: @/optional-above
+        }
+    )
+    pageItem P13_IN (
+        type: numberField
+        label {
+            label: Input, per million tokens
+        }
+        settings {
+            minValue: 0
+        }
+        layout {
+            sequence: 20
+            region: @prices
+            slot: regionBody
+            startNewRow: false
+        }
+        appearance {
+            template: @/optional-above
+        }
+    )
+    pageItem P13_OUT (
+        type: numberField
+        label {
+            label: Output, per million tokens
+        }
+        settings {
+            minValue: 0
+        }
+        layout {
+            sequence: 30
+            region: @prices
+            slot: regionBody
+            startNewRow: false
+        }
+        appearance {
+            template: @/optional-above
+        }
+    )
+    pageItem P13_LIMIT (
+        type: numberField
+        label {
+            label: Monthly limit (empty for none)
+        }
+        settings {
+            minValue: 0
+        }
+        layout {
+            sequence: 10
+            region: @budget
+            slot: regionBody
+        }
+        appearance {
+            template: @/optional-above
+        }
+    )
+    pageItem P13_ENFORCEMENT (
+        type: selectList
+        label {
+            label: When reached
+        }
+        lov {
+            type: staticValues
+            staticValues: STATIC2:Warn;WARN,Block;BLOCK
+            displayExtraValues: false
+            displayNullValue: false
+        }
+        layout {
+            sequence: 20
+            region: @budget
+            slot: regionBody
+            startNewRow: false
+        }
+        appearance {
+            template: @/optional-above
+        }
+        default {
+            type: static
+            staticValue: WARN
+        }
+    )
+    pageItem P13_CURRENCY (
+        type: textField
+        label {
+            label: Currency of prices and limit
+        }
+        layout {
+            sequence: 30
+            region: @budget
+            slot: regionBody
+            startNewRow: false
+        }
+        appearance {
+            template: @/optional-above
+        }
+        default {
+            type: static
+            staticValue: USD
+        }
+    )
+    button save-price (
+        buttonName: SAVE_PRICE
+        label: Save price
+        layout {
+            sequence: 10
+            region: @prices
+            slot: create
+        }
+        appearance {
+            buttonTemplate: @/text
+            hot: true
+        }
+        behavior {
+            showProcessing: true
+        }
+    )
+    button delete-price (
+        buttonName: DELETE_PRICE
+        label: Remove price
+        layout {
+            sequence: 20
+            region: @prices
+            slot: create
+        }
+        appearance {
+            buttonTemplate: @/text
+        }
+        behavior {
+            showProcessing: true
+        }
+    )
+    button save-budget (
+        buttonName: SAVE_BUDGET
+        label: Save budget
+        layout {
+            sequence: 10
+            region: @budget
+            slot: create
+        }
+        appearance {
+            buttonTemplate: @/text
+            hot: true
+        }
+        behavior {
+            showProcessing: true
+        }
+    )
+    process load-budget (
+        name: Load the budget
+        type: executeCode
+        source {
+            plsqlCode: select monthly_limit, enforcement, currency into :P13_LIMIT, :P13_ENFORCEMENT, :P13_CURRENCY from mca_ai_budget where id = 1;
+        }
+        execution {
+            sequence: 10
+            point: beforeHeader
+        }
+        advanced {
+            executionMappingIdentifier: 38000000000000001301
+        }
+    )
+    process save-price (
+        name: Save the price
+        type: executeCode
+        source {
+            plsqlCode: mca_ai_ops.save_price(:P13_MODEL, :P13_IN, :P13_OUT);
+        }
+        execution {
+            sequence: 10
+        }
+        successMessage {
+            successMessage: Price saved.
+        }
+        advanced {
+            executionMappingIdentifier: 38000000000000001302
+        }
+        serverSideCondition {
+            whenButtonPressed: @save-price
+        }
+    )
+    process delete-price (
+        name: Remove the price
+        type: executeCode
+        source {
+            plsqlCode: mca_ai_ops.delete_price(:P13_MODEL);
+        }
+        execution {
+            sequence: 20
+        }
+        successMessage {
+            successMessage: Price removed.
+        }
+        advanced {
+            executionMappingIdentifier: 38000000000000001303
+        }
+        serverSideCondition {
+            whenButtonPressed: @delete-price
+        }
+    )
+    process save-budget (
+        name: Save the budget
+        type: executeCode
+        source {
+            plsqlCode: mca_ai_ops.save_budget(:P13_LIMIT, :P13_ENFORCEMENT, :P13_CURRENCY);
+        }
+        execution {
+            sequence: 30
+        }
+        successMessage {
+            successMessage: Budget saved.
+        }
+        advanced {
+            executionMappingIdentifier: 38000000000000001304
+        }
+        serverSideCondition {
+            whenButtonPressed: @save-budget
+        }
+    )
+
+)

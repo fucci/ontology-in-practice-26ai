@@ -1,6 +1,6 @@
 # Install
 
-Order matters: sample data, kit, `setup.sql`, `ask-setup.sql`, then the app. Do [02-configure.md](02-configure.md)
+Order matters: sample data, kit, `ai-ops-setup.sql`, `setup.sql`, `ask-setup.sql`, `explain-setup.sql`, then the app. Do [02-configure.md](02-configure.md)
 first. The examples call your schema `MCA_DEMO`.
 
 ## 1. The sample data (APEX)
@@ -35,16 +35,23 @@ Still as `MCA_DEMO`, from the `app` folder:
 
 ```
 sql MCA_DEMO@<your_service>
+@ai-ops-setup.sql
 @setup.sql
 @ask-setup.sql
+@explain-setup.sql
 ```
 
+- `ai-ops-setup.sql`: tables `MCA_AI_*`, package `MCA_AI_LOG` (every AI call goes through it, so run this first)
+  and package `MCA_AI_OPS` (pages 11 to 13).
 - `setup.sql`: views `MCA_ONTOLOGY_FACTS` and `MCA_ONTOLOGY_CLASSES` over the inferred graph, tables
   `MCA_MEANING_INDEX` and `MCA_MEANING_SEARCH`, package `MCA_ONTOLOGY_DEMO` (pages 1 to 5).
 - `ask-setup.sql`: tables `MCA_ASK_*`, views `MCA_QA_*`, packages `MCA_ASK` (the three question routes)
   and `MCA_ONT_DIALOG` (what pages 6 to 10 show). It ends by listing the objects: all should be VALID.
+- `explain-setup.sql`: view `MCA_OBJECT_GUIDE`, the object list on page 14.
 
-Both scripts are re-runnable.
+All four scripts are re-runnable. If `setup.sql` says a table already exists, that is fine: it keeps the table.
+
+**Upgrading an earlier install:** run all four scripts again, then import the app again. Your conversations are kept.
 
 ## 4. The APEX application
 
@@ -58,7 +65,11 @@ apex import -input app/apexlang -id 380 -workspace <YOUR_WORKSPACE> -schema MCA_
 Any free application id works. If you choose another, change `380` in `ensure_session` in
 `app/ask-setup.sql`: it is only used when you call the question routes from SQL, outside the app.
 
-The app signs in with APEX accounts. Create a workspace user (Administration > Manage Users and Groups)
+Page 14 shows a query to paste into SQL Commands, with `MCA_DEMO` as the owner of the RDF network. If your schema has
+another name, use that name when you run it. To change the page itself, set `parsingSchema` in
+`app/apexlang/application.apx`, run `python3 app/build/gen_explained_page.py app/apexlang kit`, and import again.
+
+The app signs in with APEX accounts. Pages 11 to 13 open only for workspace administrators. Create a workspace user (Administration > Manage Users and Groups)
 if you do not have one, then open the app.
 
 ## 5. First run
@@ -66,6 +77,8 @@ if you do not have one, then open the app.
 1. Open page 5, Meaning search, and click **Rebuild index** once (it embeds about 170 texts).
 2. Open page 1. You should see the 8 projects the date check flags, split into the ontology's three verdicts.
 3. Open page 7 and click a suggested question.
+4. Optional: open page 13 and enter your price per million tokens for each model, from your own price list or
+   contract. Until you do, page 11 shows tokens and time but no cost.
 
 ## Troubleshooting
 

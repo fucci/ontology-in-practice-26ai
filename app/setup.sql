@@ -1,5 +1,5 @@
 -- MCA | Ontology demo app: database objects
--- Run as your schema (MCA_DEMO in the docs) after the Part 4 kit (project-review.sql sections 1 to 11).
+-- Run as your schema (MCA_DEMO in the docs) after the Part 4 kit (project-review.sql sections 1 to 11) and ai-ops-setup.sql.
 -- Creates two views over the inferred knowledge graph, two small tables for
 -- meaning search, and the package the AI pages call. Re-runnable: drop the
 -- tables first (see the end of this file) if you want a clean start.
@@ -186,7 +186,13 @@ CREATE OR REPLACE PACKAGE BODY mca_ontology_demo AS
 
     FUNCTION ask(p_question IN VARCHAR2, p_service IN VARCHAR2) RETURN CLOB IS
         l_system CLOB;
+        l_facts  CLOB;
+        l_answer CLOB;
+        l_start  NUMBER := dbms_utility.get_time;
     BEGIN
+        mca_ai_log.start_request(4, 'ASK', p_service);
+        l_facts := grounding;
+        mca_ai_log.log_db('RDF', 'GROUNDING', l_start);
         l_system :=
                'You answer questions about a project portfolio for a project review. '
             || 'Use ONLY the definitions and facts below. They come from an ontology and '
@@ -197,17 +203,26 @@ CREATE OR REPLACE PACKAGE BODY mca_ontology_demo AS
             || 'facts do not answer the question, say so. Keep the answer short: a sentence '
             || 'or two, then a short list if needed. Plain text only: no markdown, no asterisks; '
             || 'start list lines with a hyphen.'
-            || CHR(10) || CHR(10) || grounding;
-        RETURN apex_ai.generate(
-            p_prompt            => p_question,
-            p_system_prompt     => l_system,
-            p_service_static_id => p_service,
-            p_temperature       => 0.1);
+            || CHR(10) || CHR(10) || l_facts;
+        l_answer := mca_ai_log.generate(
+            p_step        => 'ANSWER',
+            p_prompt      => p_question,
+            p_system      => l_system,
+            p_service     => p_service,
+            p_temperature => 0.1);
+        mca_ai_log.finish_request('DONE');
+        RETURN l_answer;
+    EXCEPTION
+        WHEN OTHERS THEN
+            mca_ai_log.finish_request('FAILED');
+            RAISE;
     END ask;
 
     FUNCTION build_index RETURN NUMBER IS
         l_count NUMBER := 0;
+        l_vec   VECTOR;
     BEGIN
+        mca_ai_log.start_request(5, 'INDEX', c_embed_service);
         DELETE FROM mca_meaning_index;
         -- What each term means.
         INSERT INTO mca_meaning_index (kind, title, body)
@@ -233,22 +248,23 @@ CREATE OR REPLACE PACKAGE BODY mca_ontology_demo AS
         FROM eba_project_tasks t JOIN eba_projects p ON p.id = t.project_id;
 
         FOR r IN (SELECT id, body FROM mca_meaning_index) LOOP
-            UPDATE mca_meaning_index
-            SET embedding = apex_ai.get_vector_embeddings(
-                                p_value             => r.body,
-                                p_service_static_id => c_embed_service)
-            WHERE id = r.id;
+            l_vec := mca_ai_log.embed('EMBED_INDEX', r.body, c_embed_service);
+            UPDATE mca_meaning_index SET embedding = l_vec WHERE id = r.id;
             l_count := l_count + 1;
         END LOOP;
+        mca_ai_log.finish_request('DONE');
         RETURN l_count;
+    EXCEPTION
+        WHEN OTHERS THEN
+            mca_ai_log.finish_request('FAILED');
+            RAISE;
     END build_index;
 
     PROCEDURE search(p_query IN VARCHAR2) IS
         l_vec VECTOR;
     BEGIN
-        l_vec := apex_ai.get_vector_embeddings(
-                     p_value             => p_query,
-                     p_service_static_id => c_embed_service);
+        mca_ai_log.start_request(5, 'SEARCH', c_embed_service);
+        l_vec := mca_ai_log.embed('EMBED_QUERY', p_query, c_embed_service);
         MERGE INTO mca_meaning_search s
         USING (SELECT v('APP_SESSION') AS sid FROM dual) x
         ON (s.apex_session = x.sid)
@@ -256,6 +272,11 @@ CREATE OR REPLACE PACKAGE BODY mca_ontology_demo AS
                                      searched_at = SYSTIMESTAMP
         WHEN NOT MATCHED THEN INSERT (apex_session, query_text, embedding)
                               VALUES (x.sid, p_query, l_vec);
+        mca_ai_log.finish_request('DONE');
+    EXCEPTION
+        WHEN OTHERS THEN
+            mca_ai_log.finish_request('FAILED');
+            RAISE;
     END search;
 
 END mca_ontology_demo;

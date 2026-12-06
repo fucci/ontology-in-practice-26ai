@@ -23,6 +23,13 @@ An APEX app then shows it working, and lets you ask questions in plain English t
 | 8 Ask the Ontology (SPARQL) | The model writes SPARQL over the RDF graph, run with OWL 2 RL inference. |
 | 9 Ontology record | One project, milestone, task, person or comment, and what the ontology concludes about it. |
 | 10 Clean up | Counts of saved conversations per Ask page, and confirm-first buttons to delete them (per page, or all with the question log). |
+| 11 AI Operations | Where AI effort and usage go: what one question takes on each page, then tokens, time and cost by step, model and user, errors, answer checks, and what left the database. |
+| 12 AI calls | Every AI call and database step behind page 11. |
+| 13 AI prices and budget | Your price for each model, and one monthly budget that warns or blocks. No prices are included. |
+| 14 Ontology Explained | The .ttl files, how the kit loads them, a SPARQL query and the SQL that runs it, a business question with its live result, two ways to ask the ontology, and what every `MCA_` object is for. |
+
+The menu groups them as The ontology (1 to 3 and 14), Ask and search (4 to 8) and Management (10 to 13). Page 9
+opens from an answer. Pages 11 to 13 are for workspace administrators only.
 
 Ask pages 6 and 7 "Which projects need attention now, and why?" and compare: over the raw tables the
 model has to invent its own meaning of "late"; over the ontology it uses the agreed one.
@@ -37,10 +44,12 @@ kit/                     The starter kit: the ontology, the mappings and the SQL
   project-review.sql       Everything you run, in numbered sections (the .ttl files are embedded)
   README.md                The kit walkthrough, with the expected result of every section
 app/
+  ai-ops-setup.sql         The AI call log, prices, budget and dashboard behind pages 11-13 (run it first)
   setup.sql                Views over the inferred graph, meaning search tables, the package behind pages 1-5
   ask-setup.sql            The three question routes and what pages 6-9 show
+  explain-setup.sql        The list of MCA_ objects at the end of page 14
   apexlang/                The APEX application, as APEXlang source (APEX 26.2)
-  build/gen_pages.py       Regenerates pages 1-5 of the APEXlang source
+  build/                   Python that regenerates pages 1-5, 11-13 and 14 of the APEXlang source
 docs/
   01-ontology-rdf-owl-in-26ai.md   What the database and APEX bring, and how this demo uses each piece
   02-configure.md                  Oracle Java, grants, Generative AI and vector services
@@ -54,7 +63,7 @@ Datasets), and you connect your own Generative AI and vector services.
 ## Quick start
 
 1. Configure the database and the APEX workspace: [docs/02-configure.md](docs/02-configure.md).
-2. Install the sample data, run the kit, the two setup scripts, and import the app:
+2. Install the sample data, run the kit, the four setup scripts, and import the app:
    [docs/03-install.md](docs/03-install.md).
 3. Run the demo: [docs/04-demo.md](docs/04-demo.md).
 
@@ -75,11 +84,17 @@ query gets one correction; and any item the answer cites that is not in the rows
 question is kept in `MCA_ASK_QUESTION` with its profile, queries, rows and timings, and the page shows
 "How this was answered".
 
+## Metering AI use
+
+Every AI call goes through one package, `MCA_AI_LOG`. It records the page, step, model, time and errors, and the
+token counts the AI service reports to APEX. It never stores a question, a prompt or an answer. APEX reports no
+token counts for embeddings. Cost is an estimate from the prices you enter on page 13.
+
 ## Credits
 
 Pages 6 to 8 are adapted from CaseWeave, the author's earlier APEX app for ontology question answering
 over case evidence: its "Ask the case", "Ask the Ontology+" and "Ask the Ontology (SPARQL)" pages, and the
-query-checking and citation method behind them.
+query-checking and citation method behind them. Pages 11 to 13 are adapted from its AI Operations pages.
 
 ## Licence
 

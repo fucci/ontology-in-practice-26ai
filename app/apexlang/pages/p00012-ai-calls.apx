@@ -1,0 +1,549 @@
+page 12 (
+    name: AI calls
+    alias: AI-CALLS
+    title: AI calls
+    appearance {
+        pageTemplate: @/standard
+        templateOptions: #DEFAULT#
+    }
+    navigation {
+        cursorFocus: doNotFocusCursor
+        warnOnUnsavedChanges: false
+    }
+    css {
+        inline: ".mca-ops-tiles{display:flex;flex-wrap:wrap;gap:.75rem;margin-bottom:1rem}.mca-ops-tile{flex:1 1 170px;display:flex;flex-direction:column;padding:.7rem .9rem;border:1px solid #e3e3e3;border-left:4px solid #1a73b8;border-radius:6px;background:#fff;color:inherit;text-decoration:none}a.mca-ops-tile:hover,a.mca-ops-tile:focus{background:#f3f7fb;text-decoration:none;color:inherit}.mca-ops-v{font-size:1.55rem;font-weight:700;line-height:1.2}.mca-ops-l{font-weight:600;margin-top:.15rem}.mca-ops-s{font-size:.75rem;color:#666;margin-top:.2rem}.mca-ops-ok{border-left-color:#2e7d32}.mca-ops-attention{border-left-color:#e0a000}.mca-ops-failed{border-left-color:#c62828}.mca-ops-t{width:100%;border-collapse:collapse;font-size:.8125rem;margin-bottom:1rem}.mca-ops-t th,.mca-ops-t td{padding:.35rem .5rem;border-bottom:1px solid #e6e6e6;text-align:left;vertical-align:top}.mca-ops-t .n{text-align:right}.mca-ops-row-failed td{background:#fdeeee}.mca-ops-row-attention td{background:#fdf7e8}.mca-ops-h{font-size:.9rem;font-weight:600;margin:1rem 0 .5rem}.mca-ops-cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:1rem}.mca-ops-note{font-size:.75rem;color:#666}.mca-ops-bad{color:#c62828;font-size:.75rem}.mca-ops-none{color:#bbb}.mca-ops-scroll{overflow-x:auto}"
+    }
+    security {
+        authorizationScheme: @ai-ops-admin
+        pageAccessProtection: argumentsMustHaveChecksum
+        browserCache: false
+    }
+
+    region filters (
+        name: AI calls
+        title: AI calls
+        type: staticContent
+        source {
+            htmlCode: <p>Every call behind AI Operations, newest first, with the database steps done for the same request. Rows with source History were loaded from APEX's own log, which has only the total tokens.</p>
+        }
+        layout {
+            sequence: 10
+            slot: body
+        }
+        appearance {
+            template: @/standard
+            templateOptions: #DEFAULT#
+        }
+    )
+    region calls (
+        name: Calls
+        title: Calls
+        type: interactiveReport
+        source {
+            location: localDatabase
+            type: sqlQuery
+            sqlQuery:
+                ```sql
+                select call_id, cast(called_at at local as date) called_at, page_name, step_name, layer_name, model_id, status, elapsed_ms,
+                       input_tokens, output_tokens, hidden_tokens, total_tokens, est_cost, row_count, dest_name, user_name,
+                       request_id, budget_flag, error_text, initcap(source) source
+                  from mca_ai_call_v
+                 where called_at >= systimestamp - numtodsinterval(to_number(nvl(:P12_DAYS, '30')), 'DAY')
+                   and (:P12_PAGE is null or page_id = to_number(:P12_PAGE))
+                   and (:P12_LAYER is null or layer = :P12_LAYER)
+                   and (:P12_MODEL is null or model_id = :P12_MODEL)
+                   and (:P12_STATUS is null or status = :P12_STATUS)
+                   and (:P12_DEST is null or destination = :P12_DEST)
+                   and (:P12_STEP is null or step = :P12_STEP)
+                   and (:P12_USER is null or user_name = :P12_USER)
+                 order by call_id desc
+                ```
+        }
+        layout {
+            sequence: 20
+            slot: body
+        }
+        appearance {
+            template: @/standard
+            templateOptions: #DEFAULT#
+        }
+        pagination {
+            type: rowRangesXToY
+        }
+        messages {
+            whenNoDataFound: No AI calls match these filters.
+        }
+        actionsMenu {
+            subscription: false
+        }
+
+        column CALL_ID (
+            type: hidden
+            heading {
+                heading: Call
+            }
+            layout {
+                sequence: 1
+            }
+            source {
+                dataType: number
+            }
+        )
+
+        column CALLED_AT (
+            type: plainText
+            heading {
+                heading: When
+            }
+            layout {
+                sequence: 2
+            }
+            appearance {
+                formatMask: DD Mon YYYY HH24:MI:SS
+            }
+            source {
+                dataType: date
+            }
+        )
+
+        column PAGE_NAME (
+            type: plainText
+            heading {
+                heading: Page
+            }
+            layout {
+                sequence: 3
+            }
+            source {
+                dataType: varchar2
+            }
+        )
+
+        column STEP_NAME (
+            type: plainText
+            heading {
+                heading: Step
+            }
+            layout {
+                sequence: 4
+            }
+            source {
+                dataType: varchar2
+            }
+        )
+
+        column LAYER_NAME (
+            type: plainText
+            heading {
+                heading: Layer
+            }
+            layout {
+                sequence: 5
+            }
+            source {
+                dataType: varchar2
+            }
+        )
+
+        column MODEL_ID (
+            type: plainText
+            heading {
+                heading: Model
+            }
+            layout {
+                sequence: 6
+            }
+            source {
+                dataType: varchar2
+            }
+        )
+
+        column STATUS (
+            type: plainText
+            heading {
+                heading: Status
+            }
+            layout {
+                sequence: 7
+            }
+            source {
+                dataType: varchar2
+            }
+        )
+
+        column ELAPSED_MS (
+            type: plainText
+            heading {
+                heading: Time (ms)
+            }
+            layout {
+                sequence: 8
+            }
+            source {
+                dataType: number
+            }
+        )
+
+        column INPUT_TOKENS (
+            type: plainText
+            heading {
+                heading: Tokens in
+            }
+            layout {
+                sequence: 9
+            }
+            source {
+                dataType: number
+            }
+        )
+
+        column OUTPUT_TOKENS (
+            type: plainText
+            heading {
+                heading: Tokens out
+            }
+            layout {
+                sequence: 10
+            }
+            source {
+                dataType: number
+            }
+        )
+
+        column HIDDEN_TOKENS (
+            type: plainText
+            heading {
+                heading: Thinking tokens
+            }
+            layout {
+                sequence: 11
+            }
+            source {
+                dataType: number
+            }
+        )
+
+        column TOTAL_TOKENS (
+            type: plainText
+            heading {
+                heading: Tokens
+            }
+            layout {
+                sequence: 12
+            }
+            source {
+                dataType: number
+            }
+        )
+
+        column EST_COST (
+            type: plainText
+            heading {
+                heading: Est. cost
+            }
+            layout {
+                sequence: 13
+            }
+            appearance {
+                formatMask: 999G990D000000
+            }
+            source {
+                dataType: number
+            }
+        )
+
+        column ROW_COUNT (
+            type: plainText
+            heading {
+                heading: Rows
+            }
+            layout {
+                sequence: 14
+            }
+            source {
+                dataType: number
+            }
+        )
+
+        column DEST_NAME (
+            type: plainText
+            heading {
+                heading: Data went to
+            }
+            layout {
+                sequence: 15
+            }
+            source {
+                dataType: varchar2
+            }
+        )
+
+        column USER_NAME (
+            type: plainText
+            heading {
+                heading: User
+            }
+            layout {
+                sequence: 16
+            }
+            source {
+                dataType: varchar2
+            }
+        )
+
+        column REQUEST_ID (
+            type: plainText
+            heading {
+                heading: Request
+            }
+            layout {
+                sequence: 17
+            }
+            source {
+                dataType: number
+            }
+        )
+
+        column BUDGET_FLAG (
+            type: plainText
+            heading {
+                heading: Budget
+            }
+            layout {
+                sequence: 18
+            }
+            source {
+                dataType: varchar2
+            }
+        )
+
+        column ERROR_TEXT (
+            type: plainText
+            heading {
+                heading: Error
+            }
+            layout {
+                sequence: 19
+            }
+            source {
+                dataType: varchar2
+            }
+        )
+
+        column SOURCE (
+            type: plainText
+            heading {
+                heading: Source
+            }
+            layout {
+                sequence: 20
+            }
+            source {
+                dataType: varchar2
+            }
+        )
+    )
+    pageItem P12_DAYS (
+        type: selectList
+        label {
+            label: Period
+        }
+        settings {
+            pageActionOnSelection: submitPage
+            executeValidations: false
+        }
+        lov {
+            type: staticValues
+            staticValues: STATIC2:Last 24 hours;1,Last 7 days;7,Last 30 days;30,Last 90 days;90,Last year;365
+            displayExtraValues: false
+            displayNullValue: false
+        }
+        layout {
+            sequence: 10
+            region: @filters
+            slot: regionBody
+        }
+        appearance {
+            template: @/optional-above
+        }
+        default {
+            type: static
+            staticValue: 30
+        }
+    )
+    pageItem P12_PAGE (
+        type: selectList
+        label {
+            label: Page
+        }
+        settings {
+            pageActionOnSelection: submitPage
+            executeValidations: false
+        }
+        lov {
+            type: staticValues
+            staticValues: STATIC2:Ask the ontology;4,Meaning search;5,Ask the Project;6,Ask the Ontology +;7,Ask the Ontology (SPARQL);8
+            displayExtraValues: false
+            nullDisplayValue: - All pages -
+        }
+        layout {
+            sequence: 20
+            region: @filters
+            slot: regionBody
+            startNewRow: false
+        }
+        appearance {
+            template: @/optional-above
+        }
+    )
+    pageItem P12_LAYER (
+        type: selectList
+        label {
+            label: Layer
+        }
+        settings {
+            pageActionOnSelection: submitPage
+            executeValidations: false
+        }
+        lov {
+            type: staticValues
+            staticValues: STATIC2:Language model;LLM,Embeddings;VECTOR,RDF graph and reasoner;RDF,SQL;SQL
+            displayExtraValues: false
+            nullDisplayValue: - All layers -
+        }
+        layout {
+            sequence: 30
+            region: @filters
+            slot: regionBody
+            startNewRow: false
+        }
+        appearance {
+            template: @/optional-above
+        }
+    )
+    pageItem P12_MODEL (
+        type: selectList
+        label {
+            label: Model
+        }
+        settings {
+            pageActionOnSelection: submitPage
+            executeValidations: false
+        }
+        lov {
+            type: sqlQuery
+            sqlQuery: select distinct model_id d, model_id r from mca_ai_call where model_id is not null order by 1
+            displayExtraValues: false
+            nullDisplayValue: - All models -
+        }
+        layout {
+            sequence: 40
+            region: @filters
+            slot: regionBody
+            startNewRow: false
+        }
+        appearance {
+            template: @/optional-above
+        }
+    )
+    pageItem P12_STATUS (
+        type: selectList
+        label {
+            label: Status
+        }
+        settings {
+            pageActionOnSelection: submitPage
+            executeValidations: false
+        }
+        lov {
+            type: staticValues
+            staticValues: STATIC2:OK;OK,Failed;FAILED,Blocked;BLOCKED
+            displayExtraValues: false
+            nullDisplayValue: - Any status -
+        }
+        layout {
+            sequence: 50
+            region: @filters
+            slot: regionBody
+        }
+        appearance {
+            template: @/optional-above
+        }
+    )
+    pageItem P12_DEST (
+        type: selectList
+        label {
+            label: Data went to
+        }
+        settings {
+            pageActionOnSelection: submitPage
+            executeValidations: false
+        }
+        lov {
+            type: staticValues
+            staticValues: STATIC2:AI service;AI_SERVICE,Stayed in the database;IN_DATABASE,Not sent;NONE
+            displayExtraValues: false
+            nullDisplayValue: - Anywhere -
+        }
+        layout {
+            sequence: 60
+            region: @filters
+            slot: regionBody
+            startNewRow: false
+        }
+        appearance {
+            template: @/optional-above
+        }
+    )
+    pageItem P12_STEP (
+        type: selectList
+        label {
+            label: Step
+        }
+        settings {
+            pageActionOnSelection: submitPage
+            executeValidations: false
+        }
+        lov {
+            type: sqlQuery
+            sqlQuery: select distinct step_name d, step r from mca_ai_call_v order by 1
+            displayExtraValues: false
+            nullDisplayValue: - All steps -
+        }
+        layout {
+            sequence: 70
+            region: @filters
+            slot: regionBody
+            startNewRow: false
+        }
+        appearance {
+            template: @/optional-above
+        }
+    )
+    pageItem P12_USER (
+        type: selectList
+        label {
+            label: User
+        }
+        settings {
+            pageActionOnSelection: submitPage
+            executeValidations: false
+        }
+        lov {
+            type: sqlQuery
+            sqlQuery: select distinct user_name d, user_name r from mca_ai_call order by 1
+            displayExtraValues: false
+            nullDisplayValue: - All users -
+        }
+        layout {
+            sequence: 80
+            region: @filters
+            slot: regionBody
+            startNewRow: false
+        }
+        appearance {
+            template: @/optional-above
+        }
+    )
+
+)

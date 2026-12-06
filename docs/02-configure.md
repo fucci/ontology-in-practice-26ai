@@ -65,6 +65,6 @@ Gemini 2.5 models "think" by default. The app turns thinking off for Gemini serv
 
 - **SQLcl 26.x**, to import the APEXlang source (`apex import`). Connect it to your schema with the
   database wallet (download it from the OCI console: Database connection > Download wallet).
-- Optional: Python 3, only to regenerate pages 1 to 5 with `app/build/gen_pages.py`.
+- Optional: Python 3, only to regenerate pages 1 to 5 and 11 to 14 with the scripts in `app/build`.
 
 Menu names above are from APEX 26.2; earlier releases may word them slightly differently.

@@ -62,13 +62,30 @@ list navigation-bar (
 list navigation-menu (
     name: Navigation Menu
 
+    entry group-ontology (
+        label: The ontology
+        icon {
+            imageIconCssClasses: fa-sitemap
+        }
+        layout {
+            sequence: 10
+        }
+        link {
+            target: {
+                type: url
+                url: #
+            }
+        }
+    )
+
     entry home (
         label: Late is not one thing
         icon {
             imageIconCssClasses: fa-home
         }
         layout {
-            sequence: 10
+            sequence: 11
+            parentEntry: @group-ontology
         }
         link {
             target: {
@@ -83,7 +100,8 @@ list navigation-menu (
             imageIconCssClasses: fa-calendar-times-o
         }
         layout {
-            sequence: 20
+            sequence: 12
+            parentEntry: @group-ontology
         }
         link {
             target: {
@@ -98,11 +116,44 @@ list navigation-menu (
             imageIconCssClasses: fa-sitemap
         }
         layout {
-            sequence: 30
+            sequence: 13
+            parentEntry: @group-ontology
         }
         link {
             target: {
                 page: 3
+            }
+        }
+    )
+
+    entry ontology-explained (
+        label: Ontology Explained
+        icon {
+            imageIconCssClasses: fa-book
+        }
+        layout {
+            sequence: 14
+            parentEntry: @group-ontology
+        }
+        link {
+            target: {
+                page: 14
+            }
+        }
+    )
+
+    entry group-ask (
+        label: Ask and search
+        icon {
+            imageIconCssClasses: fa-comments-o
+        }
+        layout {
+            sequence: 20
+        }
+        link {
+            target: {
+                type: url
+                url: #
             }
         }
     )
@@ -113,7 +164,8 @@ list navigation-menu (
             imageIconCssClasses: fa-comments-o
         }
         layout {
-            sequence: 40
+            sequence: 21
+            parentEntry: @group-ask
         }
         link {
             target: {
@@ -128,7 +180,8 @@ list navigation-menu (
             imageIconCssClasses: fa-search
         }
         layout {
-            sequence: 50
+            sequence: 22
+            parentEntry: @group-ask
         }
         link {
             target: {
@@ -143,7 +196,8 @@ list navigation-menu (
             imageIconCssClasses: fa-comments-o
         }
         layout {
-            sequence: 60
+            sequence: 23
+            parentEntry: @group-ask
         }
         link {
             target: {
@@ -158,7 +212,8 @@ list navigation-menu (
             imageIconCssClasses: fa-sitemap
         }
         layout {
-            sequence: 70
+            sequence: 24
+            parentEntry: @group-ask
         }
         link {
             target: {
@@ -173,12 +228,86 @@ list navigation-menu (
             imageIconCssClasses: fa-share-alt
         }
         layout {
-            sequence: 80
+            sequence: 25
+            parentEntry: @group-ask
         }
         link {
             target: {
                 page: 8
             }
+        }
+    )
+
+    entry group-management (
+        label: Management
+        icon {
+            imageIconCssClasses: fa-gear
+        }
+        layout {
+            sequence: 30
+        }
+        link {
+            target: {
+                type: url
+                url: #
+            }
+        }
+    )
+
+    entry ai-operations (
+        label: AI Operations
+        icon {
+            imageIconCssClasses: fa-dashboard
+        }
+        layout {
+            sequence: 31
+            parentEntry: @group-management
+        }
+        link {
+            target: {
+                page: 11
+            }
+        }
+        security {
+            authorizationScheme: @ai-ops-admin
+        }
+    )
+
+    entry ai-calls (
+        label: AI calls
+        icon {
+            imageIconCssClasses: fa-table
+        }
+        layout {
+            sequence: 32
+            parentEntry: @group-management
+        }
+        link {
+            target: {
+                page: 12
+            }
+        }
+        security {
+            authorizationScheme: @ai-ops-admin
+        }
+    )
+
+    entry ai-prices (
+        label: AI prices and budget
+        icon {
+            imageIconCssClasses: fa-money
+        }
+        layout {
+            sequence: 33
+            parentEntry: @group-management
+        }
+        link {
+            target: {
+                page: 13
+            }
+        }
+        security {
+            authorizationScheme: @ai-ops-admin
         }
     )
 
@@ -188,7 +317,8 @@ list navigation-menu (
             imageIconCssClasses: fa-trash-o
         }
         layout {
-            sequence: 90
+            sequence: 34
+            parentEntry: @group-management
         }
         link {
             target: {
