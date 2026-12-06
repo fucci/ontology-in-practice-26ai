@@ -1,0 +1,222 @@
+page 6 (
+    name: Ask the Project
+    alias: ASK-THE-PROJECT
+    title: Ask the Project
+    appearance {
+        pageTemplate: @/standard
+        templateOptions: #DEFAULT#
+    }
+    navigation {
+        cursorFocus: doNotFocusCursor
+        warnOnUnsavedChanges: false
+    }
+    javaScript {
+        executeWhenPageLoads:
+            ```javascript-browser
+            // Chips add their question to the box; Clear empties it.
+            document.addEventListener('click', event => {
+              const chip = event.target.closest('.cw-ql [data-q], .cw-ql [data-clear]');
+              if (!chip) return;
+              event.preventDefault();
+              const question = document.getElementById('P6_QUESTION');
+              let next = '';
+              if (!chip.hasAttribute('data-clear')) {
+                const separator = question.value && !/\s$/.test(question.value) ? '\n' : '';
+                next = question.value + separator + chip.dataset.q;
+              }
+              question.value = next.slice(0, 1500);
+              question.focus();
+            });
+            // Reuse: an earlier question back in the box.
+            document.addEventListener('click', e => {
+              const a = e.target.closest('.cw-act');
+              if (!a) return;
+              e.preventDefault();
+              apex.item('P6_QUESTION').setValue(a.dataset.q);
+              apex.item('P6_QUESTION').setFocus();
+            });
+            // Cited items open in the record dialog.
+            document.addEventListener('click', e => {
+              const a = e.target.closest('a.cw-cite, a.cw-chip');
+              if (!a) return;
+              e.preventDefault();
+              apex.navigation.dialog(a.href, {title: a.title || 'Record', modal: true, width: 780, height: 'auto', maxWidth: 1000}, 't-Dialog-page--standard', apex.jQuery(a));
+            });
+            document.getElementById('P6_QUESTION').addEventListener('keydown', e => {
+              if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+                e.preventDefault();
+                apex.submit({ request: 'ASK', showWait: true });
+              }
+            });
+            const thread = document.querySelector('#cw-dlg .cw-thread');
+            if (thread) thread.scrollTop = thread.scrollHeight;
+            ```
+    }
+    css {
+        inline: ".cw-col-hist{} @media (min-width:768px){.cw-col-hist{flex:0 0 22%!important;max-width:22%!important}.cw-col-dlg{flex:0 0 78%!important;max-width:78%!important}}.cw-hist-list{display:flex;flex-direction:column;gap:.15rem;max-height:72vh;overflow:auto}.cw-hist-new{margin-bottom:.6rem}.cw-h{display:flex;gap:.55rem;align-items:flex-start;padding:.5rem;border-radius:8px;color:inherit;text-decoration:none}.cw-h:hover{background:#f3f6f9}.cw-h.is-active{background:#e3eef9}.cw-h-body{display:flex;flex-direction:column;min-width:0}.cw-h-title{font-size:.85rem;line-height:1.3;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}.cw-h-meta{font-size:.72rem;color:#666;margin-top:.15rem}.cw-av{flex:0 0 auto;width:2rem;height:2rem;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:.72rem;font-weight:700;background:#c9dcef;color:#1b4b72}.cw-av-ai{background:#16a085;color:#fff}.cw-thread{display:flex;flex-direction:column;gap:1rem;max-height:58vh;overflow:auto;padding:.25rem .25rem .75rem}.cw-turn{display:flex;gap:.5rem;align-items:flex-end;max-width:88%}.cw-me{align-self:flex-end;flex-direction:row-reverse}.cw-ai{align-self:flex-start}.cw-bubble{padding:.65rem .9rem;border-radius:16px;line-height:1.5;overflow-wrap:anywhere}.cw-me .cw-bubble{background:#2b7bb9;color:#fff;border-bottom-right-radius:4px}.cw-ai .cw-bubble{background:#f1f3f5;color:#1d1d1d;border-bottom-left-radius:4px}.cw-meta{font-size:.72rem;color:#666;margin-top:.35rem}.cw-me .cw-meta{color:#dce8f4}.cw-tag{display:inline-block;font-size:.7rem;font-weight:700;padding:.05rem .45rem;border-radius:8px;background:#fff;border:1px solid #c8d0d8;margin-bottom:.35rem}.cw-cite{font-size:.72rem;border:1px solid #b9cbe0;border-radius:.5rem;padding:0 .3rem;margin:0 1px;background:#fff;text-decoration:none}.cw-cite-bad{color:#b03a2e;border-color:#e0b4ae}.cw-chips{display:flex;flex-wrap:wrap;gap:.3rem;margin-top:.5rem}.cw-chip{font-size:.72rem;border:1px solid #b9cbe0;border-radius:10px;padding:.05rem .5rem;background:#fff;text-decoration:none;max-width:18rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cw-warn{color:#b03a2e;font-size:.8rem;margin-top:.35rem}.cw-welcome{font-size:1.05rem}.cw-how{margin-top:.5rem;font-size:.8rem}.cw-how summary{cursor:pointer;font-weight:600;color:#2b7bb9}.cw-how pre{white-space:pre-wrap;font-size:.72rem;background:#fff;padding:.5rem;border-radius:4px;max-height:14rem;overflow:auto}.cw-ql{display:flex;flex-wrap:wrap;gap:.4rem;align-items:center;margin:.5rem 0 0}.cw-ql span{font-size:.78rem;color:#666}.cw-ql a{font-size:.8rem;border:1px solid #2b7bb9;border-radius:12px;padding:.1rem .65rem;text-decoration:none}.cw-ql a:hover{background:#2b7bb9;color:#fff}#P6_QUESTION_CONTAINER .t-Form-inputContainer{flex:0 0 100%;max-width:100%}#P6_QUESTION_CONTAINER .t-Form-itemWrapper{flex-wrap:wrap}#P6_QUESTION_CONTAINER .apex-item-group{flex:1 1 100%;width:100%}#P6_QUESTION{width:100%;min-height:5rem;resize:vertical!important}#P6_QUESTION_CONTAINER .cw-ql{flex:0 0 100%;order:2}.cw-act{color:#fff;text-decoration:underline;margin-left:.15rem}"
+    }
+    security {
+        browserCache: false
+    }
+
+    region history (
+        name: Conversations
+        type: dynamicContent
+        source {
+            plsqlFunctionBody: return mca_ont_dialog.history_html(:P6_CHAT_ID);
+        }
+        layout {
+            sequence: 10
+            slot: body
+            columnSpan: 3
+            columnCssClasses: cw-col-hist
+        }
+        appearance {
+            template: @/standard
+            templateOptions: #DEFAULT#
+        }
+        advanced {
+            htmlDomId: cw-hist
+        }
+    )
+
+    region dialog (
+        name: Ask the Project
+        type: dynamicContent
+        source {
+            plsqlFunctionBody: return mca_ont_dialog.chat_html(:P6_CHAT_ID);
+        }
+        layout {
+            sequence: 20
+            slot: body
+            startNewRow: false
+            columnSpan: 9
+            columnCssClasses: cw-col-dlg
+        }
+        appearance {
+            template: @/standard
+            templateOptions: #DEFAULT#
+        }
+        advanced {
+            htmlDomId: cw-dlg
+        }
+    )
+
+    region composer (
+        name: Ask
+        type: staticContent
+        layout {
+            sequence: 30
+            slot: body
+            startNewRow: false
+            newColumn: false
+        }
+        appearance {
+            template: @/standard
+            templateOptions: #DEFAULT#
+        }
+        advanced {
+            htmlDomId: cw-compose
+        }
+    )
+
+    pageItem P6_CHAT_ID (
+        type: hidden
+        layout {
+            sequence: 10
+            region: @composer
+            slot: regionBody
+        }
+    )
+
+    pageItem P6_QUESTION (
+        type: textarea
+        label {
+            label: Your question
+        }
+        layout {
+            sequence: 20
+            region: @composer
+            slot: regionBody
+        }
+        appearance {
+            template: @/optional-above
+            valuePlaceholder: Ask about the projects, milestones, tasks and people... (Ctrl+Enter to ask)
+        }
+        validation {
+            maxLength: 1500
+        }
+        advanced {
+            postText: <div class="cw-ql"><span>Try:</span><a href="#" data-q="Which projects need attention now, and why?" title="Which projects need attention now, and why?">Attention</a><a href="#" data-q="Which projects are late, and how late?" title="Which projects are late, and how late?">Late</a><a href="#" data-q="Which projects are marked completed but still have open work?" title="Which projects are marked completed but still have open work?">Status</a><a href="#" data-q="Which milestones are behind schedule, and which tasks are holding them up?" title="Which milestones are behind schedule, and which tasks are holding them up?">Milestones</a><a href="#" data-q="Who owns the overdue tasks, and on which projects?" title="Who owns the overdue tasks, and on which projects?">Owners</a><a href="#" data-q="Which projects cost more than their budget?" title="Which projects cost more than their budget?">Budget</a><a href="#" data-q="Who has the most open tasks?" title="Who has the most open tasks?">Workload</a><a href="#" data-clear title="Clear the question">Clear</a></div>
+        }
+    )
+
+    pageItem P6_SERVICE (
+        type: selectList
+        label {
+            label: Model
+        }
+        lov {
+            type: sqlQuery
+            sqlQuery: select remote_server_name d, remote_server_static_id r from apex_workspace_remote_servers where remote_server_type = 'Generative AI Service' order by case when remote_server_static_id = 'mca-genai' then 0 else 1 end, 1
+            displayExtraValues: false
+            displayNullValue: false
+        }
+        layout {
+            sequence: 30
+            region: @composer
+            slot: regionBody
+        }
+        appearance {
+            template: @/optional-above
+        }
+        default {
+            type: static
+            staticValue: mca-genai
+        }
+        help {
+            helpText: The workspace's Generative AI services. Gemini 2.5 Flash and Llama 4 Scout run in Oracle Cloud (OCI); Grok is hosted by OCI as an external call to xAI.
+        }
+    )
+
+    button ask (
+        buttonName: ASK
+        label: Ask
+        layout {
+            sequence: 10
+            region: @composer
+            slot: create
+        }
+        appearance {
+            buttonTemplate: @/text
+            hot: true
+        }
+        behavior {
+            showProcessing: true
+        }
+    )
+
+    process ask (
+        name: Ask the project tables
+        type: executeCode
+        source {
+            plsqlCode:
+                ```plsql
+                begin
+                  :P6_CHAT_ID := mca_ont_dialog.chat_ask(:P6_CHAT_ID, :P6_QUESTION, :P6_SERVICE);
+                  :P6_QUESTION := null;
+                end;
+                ```
+        }
+        execution {
+            sequence: 10
+        }
+        advanced {
+            executionMappingIdentifier: 38000000000000000601
+        }
+        serverSideCondition {
+            whenButtonPressed: @ask
+        }
+    )
+
+)

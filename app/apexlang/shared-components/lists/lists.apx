@@ -1,0 +1,185 @@
+list navigation-bar (
+    name: Navigation Bar
+
+    entry --- (
+        label: ---
+        layout {
+            sequence: 20
+            parentEntry: @app-user
+        }
+        link {
+            target: {
+                type: url
+                url: separator
+            }
+        }
+        serverSideCondition {
+            type: userIsAuthenticated
+        }
+    )
+
+    entry app-user (
+        label: &APP_USER.
+        icon {
+            imageIconCssClasses: fa-user
+        }
+        layout {
+            sequence: 10
+        }
+        link {
+            target: {
+                type: url
+                url: #
+            }
+        }
+        userDefinedAttributes {
+            2: has-username
+        }
+    )
+
+    entry sign-out (
+        label: Sign Out
+        icon {
+            imageIconCssClasses: fa-sign-out
+        }
+        layout {
+            sequence: 30
+            parentEntry: @app-user
+        }
+        link {
+            target: {
+                type: url
+                url: &LOGOUT_URL.
+            }
+        }
+        serverSideCondition {
+            type: userIsAuthenticated
+        }
+    )
+
+)
+
+list navigation-menu (
+    name: Navigation Menu
+
+    entry home (
+        label: Late is not one thing
+        icon {
+            imageIconCssClasses: fa-home
+        }
+        layout {
+            sequence: 10
+        }
+        link {
+            target: {
+                page: 1
+            }
+        }
+    )
+
+    entry clashes (
+        label: Schedule clashes
+        icon {
+            imageIconCssClasses: fa-calendar-times-o
+        }
+        layout {
+            sequence: 20
+        }
+        link {
+            target: {
+                page: 2
+            }
+        }
+    )
+
+    entry explain (
+        label: Explain a project
+        icon {
+            imageIconCssClasses: fa-sitemap
+        }
+        layout {
+            sequence: 30
+        }
+        link {
+            target: {
+                page: 3
+            }
+        }
+    )
+
+    entry ask (
+        label: Ask the ontology
+        icon {
+            imageIconCssClasses: fa-comments-o
+        }
+        layout {
+            sequence: 40
+        }
+        link {
+            target: {
+                page: 4
+            }
+        }
+    )
+
+    entry search (
+        label: Meaning search
+        icon {
+            imageIconCssClasses: fa-search
+        }
+        layout {
+            sequence: 50
+        }
+        link {
+            target: {
+                page: 5
+            }
+        }
+    )
+
+    entry ask-project (
+        label: Ask the Project
+        icon {
+            imageIconCssClasses: fa-comments-o
+        }
+        layout {
+            sequence: 60
+        }
+        link {
+            target: {
+                page: 6
+            }
+        }
+    )
+
+    entry ask-ontology-plus (
+        label: Ask the Ontology +
+        icon {
+            imageIconCssClasses: fa-sitemap
+        }
+        layout {
+            sequence: 70
+        }
+        link {
+            target: {
+                page: 7
+            }
+        }
+    )
+
+    entry ask-ontology-sparql (
+        label: Ask the Ontology (SPARQL)
+        icon {
+            imageIconCssClasses: fa-share-alt
+        }
+        layout {
+            sequence: 80
+        }
+        link {
+            target: {
+                page: 8
+            }
+        }
+    )
+
+)

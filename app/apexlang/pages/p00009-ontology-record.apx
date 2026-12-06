@@ -1,0 +1,53 @@
+page 9 (
+    name: Ontology record
+    alias: ONTOLOGY-RECORD
+    title: Ontology record
+    appearance {
+        pageMode: modalDialog
+        dialogTemplate: @/modal-dialog
+        templateOptions: #DEFAULT#
+    }
+    dialog {
+        width: 780
+        chained: false
+    }
+    navigation {
+        cursorFocus: firstItemOnPage
+        warnOnUnsavedChanges: false
+    }
+    css {
+        inline: ".cw-onto-record dd{overflow-wrap:anywhere;margin-left:1rem}.cw-onto-record dt{margin-top:.6rem;font-weight:600}.cw-rec-kind{color:#666;font-size:.85rem;margin:0}.cw-onto-record h2{margin:.2rem 0 .6rem}.cw-onto-record h3{font-size:1rem;margin:1rem 0 .35rem}.cw-rec-text{margin:.4rem 0;padding:.6rem .8rem;border-left:3px solid #2b7bb9;background:#f6f8fa}"
+    }
+    security {
+        browserCache: false
+    }
+
+    region details (
+        name: Record
+        type: dynamicContent
+        source {
+            plsqlFunctionBody: return mca_ont_dialog.render_record(:P9_REF);
+        }
+        layout {
+            sequence: 10
+            slot: contentBody
+        }
+        appearance {
+            template: @/blank-with-attributes
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    pageItem P9_REF (
+        type: hidden
+        layout {
+            sequence: 10
+            region: @details
+            slot: regionBody
+        }
+        security {
+            sessionStateProtection: checksumRequiredSessionLevel
+        }
+    )
+
+)

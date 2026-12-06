@@ -1,0 +1,61 @@
+@prefix rr:   <http://www.w3.org/ns/r2rml#> .
+@prefix map:  <https://example.org/mca/project-maps#> .
+@prefix proj: <https://example.org/mca/projects#> .
+@prefix xsd:  <http://www.w3.org/2001/XMLSchema#> .
+
+# MCA | Which IDs link a task to its milestone and project, and a milestone
+# to its project. Reads the APEX Project Data sample tables (EBA_ prefix).
+
+map:Project a rr:TriplesMap ;
+    rr:logicalTable [ rr:tableName "EBA_PROJECTS" ] ;
+    rr:subjectMap [
+        rr:template "https://example.org/mca/id/project/{ID}" ;
+        rr:class proj:Project
+    ] ;
+    rr:predicateObjectMap [
+        rr:predicate proj:sourceID ;
+        rr:objectMap [ rr:column "ID" ; rr:datatype xsd:integer ]
+    ] .
+
+map:Milestone a rr:TriplesMap ;
+    rr:logicalTable [ rr:tableName "EBA_PROJECT_MILESTONES" ] ;
+    rr:subjectMap [
+        rr:template "https://example.org/mca/id/milestone/{ID}" ;
+        rr:class proj:Milestone
+    ] ;
+    rr:predicateObjectMap [
+        rr:predicate proj:sourceID ;
+        rr:objectMap [ rr:column "ID" ; rr:datatype xsd:integer ]
+    ] ;
+    rr:predicateObjectMap [
+        rr:predicate proj:belongsTo ;
+        rr:objectMap [
+            rr:parentTriplesMap map:Project ;
+            rr:joinCondition [ rr:child "PROJECT_ID" ; rr:parent "ID" ]
+        ]
+    ] .
+
+map:Task a rr:TriplesMap ;
+    rr:logicalTable [ rr:tableName "EBA_PROJECT_TASKS" ] ;
+    rr:subjectMap [
+        rr:template "https://example.org/mca/id/task/{ID}" ;
+        rr:class proj:Task
+    ] ;
+    rr:predicateObjectMap [
+        rr:predicate proj:sourceID ;
+        rr:objectMap [ rr:column "ID" ; rr:datatype xsd:integer ]
+    ] ;
+    rr:predicateObjectMap [
+        rr:predicate proj:contributesTo ;
+        rr:objectMap [
+            rr:parentTriplesMap map:Milestone ;
+            rr:joinCondition [ rr:child "MILESTONE_ID" ; rr:parent "ID" ]
+        ]
+    ] ;
+    rr:predicateObjectMap [
+        rr:predicate proj:partOf ;
+        rr:objectMap [
+            rr:parentTriplesMap map:Project ;
+            rr:joinCondition [ rr:child "PROJECT_ID" ; rr:parent "ID" ]
+        ]
+    ] .

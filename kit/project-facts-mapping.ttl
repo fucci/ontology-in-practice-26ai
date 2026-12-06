@@ -1,0 +1,51 @@
+@prefix rr:   <http://www.w3.org/ns/r2rml#> .
+@prefix map:  <https://example.org/mca/project-maps#> .
+@prefix proj: <https://example.org/mca/projects#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd:  <http://www.w3.org/2001/XMLSchema#> .
+
+# MCA | Names, dates, project status and task progress for the knowledge graph.
+# Reads the three helper views created in project-review.sql section 7.
+# Same subject IRIs as project-mapping.ttl, so the facts join up.
+# STATUS_KEY and PROGRESS_KEY name individuals defined in projects.ttl
+# (proj:Assigned, proj:InProgress, proj:Completed, proj:Open, proj:Done).
+
+map:ProjectFacts a rr:TriplesMap ;
+    rr:logicalTable [ rr:tableName "MCA_RDF_PROJECTS" ] ;
+    rr:subjectMap [ rr:template "https://example.org/mca/id/project/{ID}" ] ;
+    rr:predicateObjectMap [
+        rr:predicate rdfs:label ;
+        rr:objectMap [ rr:column "NAME" ]
+    ] ;
+    rr:predicateObjectMap [
+        rr:predicate proj:hasStatus ;
+        rr:objectMap [ rr:template "https://example.org/mca/projects#{STATUS_KEY}" ]
+    ] .
+
+map:MilestoneFacts a rr:TriplesMap ;
+    rr:logicalTable [ rr:tableName "MCA_RDF_MILESTONES" ] ;
+    rr:subjectMap [ rr:template "https://example.org/mca/id/milestone/{ID}" ] ;
+    rr:predicateObjectMap [
+        rr:predicate rdfs:label ;
+        rr:objectMap [ rr:column "NAME" ]
+    ] ;
+    rr:predicateObjectMap [
+        rr:predicate proj:dueDate ;
+        rr:objectMap [ rr:column "DUE_DAY" ; rr:datatype xsd:date ]
+    ] .
+
+map:TaskFacts a rr:TriplesMap ;
+    rr:logicalTable [ rr:tableName "MCA_RDF_TASKS" ] ;
+    rr:subjectMap [ rr:template "https://example.org/mca/id/task/{ID}" ] ;
+    rr:predicateObjectMap [
+        rr:predicate rdfs:label ;
+        rr:objectMap [ rr:column "NAME" ]
+    ] ;
+    rr:predicateObjectMap [
+        rr:predicate proj:endDate ;
+        rr:objectMap [ rr:column "END_DAY" ; rr:datatype xsd:date ]
+    ] ;
+    rr:predicateObjectMap [
+        rr:predicate proj:hasProgress ;
+        rr:objectMap [ rr:template "https://example.org/mca/projects#{PROGRESS_KEY}" ]
+    ] .

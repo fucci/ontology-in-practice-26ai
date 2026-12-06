@@ -1,0 +1,261 @@
+page 5 (
+    name: Meaning search
+    alias: SEARCH
+    title: Meaning search
+    appearance {
+        pageTemplate: @/standard
+        templateOptions: #DEFAULT#
+    }
+    navigation {
+        cursorFocus: doNotFocusCursor
+    }
+    security {
+        pageAccessProtection: argumentsMustHaveChecksum
+        formAutoComplete: false
+    }
+
+    region search (
+        name: Search by meaning
+        title: Search by meaning
+        type: staticContent
+        layout {
+            sequence: 10
+            slot: body
+        }
+        appearance {
+            template: @/standard
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    pageItem P5_QUERY (
+        type: textField
+        label {
+            label: Describe what you are looking for
+        }
+        layout {
+            sequence: 10
+            region: @search
+            slot: regionBody
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+        }
+        default {
+            type: static
+            staticValue: work that slipped but is already finished
+        }
+    )
+
+    button search_button (
+        buttonName: SEARCH_BUTTON
+        label: Search
+        layout {
+            sequence: 20
+            region: @search
+            slot: next
+        }
+        appearance {
+            buttonTemplate: @/text
+            hot: true
+            templateOptions: #DEFAULT#
+        }
+        behavior {
+            warnOnUnsavedChanges: doNotCheck
+        }
+    )
+
+    button build_index (
+        buttonName: BUILD_INDEX
+        label: Rebuild index
+        layout {
+            sequence: 30
+            region: @search
+            slot: next
+        }
+        appearance {
+            buttonTemplate: @/text
+            hot: false
+            templateOptions: #DEFAULT#
+        }
+        behavior {
+            warnOnUnsavedChanges: doNotCheck
+        }
+    )
+
+    region index-info (
+        name: What is indexed
+        title: What is indexed
+        type: plSqlDynamicContent
+        source {
+            plsqlCode:
+                ```plsql
+                declare
+                    l_rows number;
+                begin
+                    select count(*) into l_rows from mca_meaning_index where embedding is not null;
+                    sys.htp.p('<p>' || l_rows || ' short texts are embedded with the workspace vector provider: '
+                        || 'the ontology''s definitions, the reasoner''s conclusions, every task and every project comment. '
+                        || 'A search matches meaning, not words, so "finished but slipped" finds <em>Delivered late</em>.</p>');
+                    if l_rows = 0 then
+                        sys.htp.p('<p><strong>The index is empty. Click Rebuild index once.</strong></p>');
+                    end if;
+                end;
+                ```
+        }
+        layout {
+            sequence: 20
+            slot: body
+            startNewRow: false
+        }
+        appearance {
+            template: @/standard
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    region results (
+        name: Closest matches
+        title: Closest matches
+        type: classicReport
+        source {
+            location: localDatabase
+            type: sqlQuery
+            sqlQuery:
+                ```sql
+                select i.kind, i.title, i.body,
+                       round(1 - vector_distance(i.embedding, s.embedding, cosine), 3) as similarity
+                from mca_meaning_index i
+                join mca_meaning_search s on s.apex_session = :APP_SESSION
+                where i.embedding is not null
+                order by vector_distance(i.embedding, s.embedding, cosine)
+                fetch first 12 rows only
+                ```
+        }
+        layout {
+            sequence: 30
+            slot: body
+        }
+        appearance {
+            template: @/standard
+            templateOptions: #DEFAULT#
+        }
+        reportLayout {
+            numberOfRows: 50
+        }
+        componentAppearance {
+            template: @/standard
+            templateOptions: [
+                #DEFAULT#
+                t-Report--stretch
+                t-Report--rowHighlight
+                t-Report--hideNoPagination
+            ]
+        }
+        messages {
+            whenNoDataFound: Enter a search and click Search.
+        }
+
+        column KIND (
+            reportColumnQueryId: 1
+            derivedColumn: N
+            heading {
+                heading: Kind
+            }
+            layout {
+                sequence: 1
+            }
+        )
+
+        column TITLE (
+            reportColumnQueryId: 2
+            derivedColumn: N
+            heading {
+                heading: About
+            }
+            layout {
+                sequence: 2
+            }
+        )
+
+        column BODY (
+            reportColumnQueryId: 3
+            derivedColumn: N
+            heading {
+                heading: Text
+            }
+            layout {
+                sequence: 3
+            }
+        )
+
+        column SIMILARITY (
+            reportColumnQueryId: 4
+            derivedColumn: N
+            heading {
+                heading: Similarity
+            }
+            layout {
+                sequence: 4
+            }
+        )
+    )
+
+    process rebuild (
+        name: Rebuild index
+        type: executeCode
+        source {
+            plsqlCode:
+                ```plsql
+                declare
+                    l_rows number;
+                begin
+                    l_rows := mca_ontology_demo.build_index;
+                    apex_application.g_print_success_message := l_rows || ' texts embedded.';
+                end;
+                ```
+        }
+        execution {
+            sequence: 10
+        }
+        advanced {
+            executionMappingIdentifier: 38000000000000000003
+        }
+        serverSideCondition {
+            whenButtonPressed: @build_index
+        }
+    )
+
+    process run-search (
+        name: Search
+        type: executeCode
+        source {
+            plsqlCode:
+                ```plsql
+                mca_ontology_demo.search(:P5_QUERY);
+                ```
+        }
+        execution {
+            sequence: 20
+        }
+        advanced {
+            executionMappingIdentifier: 38000000000000000004
+        }
+        serverSideCondition {
+            whenButtonPressed: @search_button
+        }
+    )
+
+    branch (
+        execution {
+            sequence: 10
+        }
+        behavior {
+            target: {
+                page: 5
+            }
+        }
+    )
+
+)

@@ -1,0 +1,218 @@
+page 4 (
+    name: Ask the ontology
+    alias: ASK
+    title: Ask the ontology
+    appearance {
+        pageTemplate: @/standard
+        templateOptions: #DEFAULT#
+    }
+    navigation {
+        cursorFocus: doNotFocusCursor
+    }
+    security {
+        pageAccessProtection: argumentsMustHaveChecksum
+        formAutoComplete: false
+    }
+
+    region ask (
+        name: Ask a question
+        title: Ask a question
+        type: staticContent
+        layout {
+            sequence: 10
+            slot: body
+        }
+        appearance {
+            template: @/standard
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    pageItem P4_QUESTION (
+        type: textarea
+        label {
+            label: Your question
+        }
+        layout {
+            sequence: 10
+            region: @ask
+            slot: regionBody
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+        }
+        settings {
+            autoHeight: true
+        }
+        default {
+            type: static
+            staticValue: Which projects are late, and what kind of late is each?
+        }
+    )
+
+    pageItem P4_SERVICE (
+        type: selectList
+        label {
+            label: Model
+        }
+        layout {
+            sequence: 20
+            region: @ask
+            slot: regionBody
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+        }
+        lov {
+            type: sqlQuery
+            sqlQuery:
+                ```sql
+                select remote_server_name as d, remote_server_static_id as r
+                from apex_workspace_remote_servers
+                where remote_server_type = 'Generative AI Service'
+                order by 1
+                ```
+            displayExtraValues: false
+            displayNullValue: false
+        }
+        default {
+            type: static
+            staticValue: mca-genai
+        }
+    )
+
+    button ask_button (
+        buttonName: ASK_BUTTON
+        label: Ask
+        layout {
+            sequence: 30
+            region: @ask
+            slot: next
+        }
+        appearance {
+            buttonTemplate: @/text
+            hot: true
+            templateOptions: #DEFAULT#
+        }
+        behavior {
+            warnOnUnsavedChanges: doNotCheck
+        }
+    )
+
+    region answer (
+        name: Answer
+        title: Answer
+        type: staticContent
+        layout {
+            sequence: 20
+            slot: body
+        }
+        appearance {
+            template: @/standard
+            templateOptions: #DEFAULT#
+        }
+        serverSideCondition {
+            type: itemIsNotNull
+            item: P4_ANSWER
+        }
+    )
+
+    pageItem P4_ANSWER (
+        type: displayOnly
+        label {
+            label: Answer
+        }
+        layout {
+            sequence: 10
+            region: @answer
+            slot: regionBody
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+        }
+        settings {
+            format: plainText
+        }
+    )
+
+    region how (
+        name: How this works
+        title: How this works
+        type: staticContent
+        source {
+            htmlCode:
+                ```html
+                <p>The model never sees the tables. It is given the ontology's definitions and the conclusions the database reasoner drew from them, and told to answer only from those. That keeps "late" meaning what the team agreed it means.</p>
+                <p>Try: <em>Is Train Developers a problem?</em> &middot; <em>Who owns overdue work?</em> &middot; <em>Which completed projects should we look at again, and why?</em></p>
+                ```
+        }
+        layout {
+            sequence: 30
+            slot: body
+        }
+        appearance {
+            template: @/standard
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    region grounding (
+        name: What the model is given
+        title: What the model is given
+        type: plSqlDynamicContent
+        source {
+            plsqlCode:
+                ```plsql
+                begin
+                    sys.htp.p('<pre style="white-space:pre-wrap;font-size:12px;max-height:420px;overflow:auto;">'
+                        || apex_escape.html(dbms_lob.substr(mca_ontology_demo.grounding, 30000, 1)) || '</pre>');
+                end;
+                ```
+        }
+        layout {
+            sequence: 40
+            slot: body
+        }
+        appearance {
+            template: @/collapsible
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    process ask-model (
+        name: Ask the model
+        type: executeCode
+        source {
+            plsqlCode:
+                ```plsql
+                :P4_ANSWER := dbms_lob.substr(
+                    mca_ontology_demo.ask(p_question => :P4_QUESTION, p_service => :P4_SERVICE),
+                    32000, 1);
+                ```
+        }
+        execution {
+            sequence: 10
+        }
+        advanced {
+            executionMappingIdentifier: 38000000000000000002
+        }
+        serverSideCondition {
+            whenButtonPressed: @ask_button
+        }
+    )
+
+    branch (
+        execution {
+            sequence: 10
+        }
+        behavior {
+            target: {
+                page: 4
+            }
+        }
+    )
+
+)

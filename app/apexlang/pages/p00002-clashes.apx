@@ -1,0 +1,170 @@
+page 2 (
+    name: Schedule clashes
+    alias: CLASHES
+    title: Schedule clashes
+    appearance {
+        pageTemplate: @/standard
+        templateOptions: #DEFAULT#
+    }
+    navigation {
+        cursorFocus: doNotFocusCursor
+    }
+    security {
+        pageAccessProtection: argumentsMustHaveChecksum
+        formAutoComplete: false
+    }
+
+    region clash-intro (
+        name: The first meaning of late
+        title: The first meaning of late
+        type: staticContent
+        source {
+            htmlCode:
+                ```html
+                <p>Every task that is planned to finish after the milestone it contributes to. This is what a plain date check sees, before the ontology says anything. Look at the project status column: most of these projects finished weeks ago.</p>
+                ```
+        }
+        layout {
+            sequence: 10
+            slot: body
+        }
+        appearance {
+            template: @/standard
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    region clashes (
+        name: Schedule clashes
+        title: Schedule clashes
+        type: interactiveReport
+        source {
+            location: localDatabase
+            type: sqlQuery
+            sqlQuery:
+                ```sql
+                select c.project_name, s.description as project_status, c.milestone_name,
+                       c.task_name, c.milestone_due_date, c.task_end_date, c.days_late
+                from mca_milestone_review c
+                join eba_projects p on p.id = c.project_id
+                left join eba_project_status s on s.id = p.status_id
+                ```
+        }
+        layout {
+            sequence: 20
+            slot: body
+        }
+        appearance {
+            template: @/standard
+            templateOptions: #DEFAULT#
+        }
+        pagination {
+            type: rowRangesXToY
+        }
+        messages {
+            whenNoDataFound: No data found.
+        }
+        actionsMenu {
+            subscription: false
+        }
+
+        column PROJECT_NAME (
+            type: plainText
+            heading {
+                heading: Project
+            }
+            layout {
+                sequence: 1
+            }
+            source {
+                dataType: varchar2
+            }
+        )
+
+        column PROJECT_STATUS (
+            type: plainText
+            heading {
+                heading: Project status
+            }
+            layout {
+                sequence: 2
+            }
+            source {
+                dataType: varchar2
+            }
+        )
+
+        column MILESTONE_NAME (
+            type: plainText
+            heading {
+                heading: Milestone
+            }
+            layout {
+                sequence: 3
+            }
+            source {
+                dataType: varchar2
+            }
+        )
+
+        column TASK_NAME (
+            type: plainText
+            heading {
+                heading: Task
+            }
+            layout {
+                sequence: 4
+            }
+            source {
+                dataType: varchar2
+            }
+        )
+
+        column MILESTONE_DUE_DATE (
+            type: plainText
+            heading {
+                heading: Milestone due
+            }
+            layout {
+                sequence: 5
+            }
+            source {
+                dataType: date
+            }
+        )
+
+        column TASK_END_DATE (
+            type: plainText
+            heading {
+                heading: Task ends
+            }
+            layout {
+                sequence: 6
+            }
+            source {
+                dataType: date
+            }
+        )
+
+        column DAYS_LATE (
+            type: plainText
+            heading {
+                heading: Days late
+            }
+            layout {
+                sequence: 7
+            }
+            source {
+                dataType: number
+            }
+        )
+
+        savedReport primary (
+            visibility: primaryDefault
+            view {
+                rowsPerPage: 50
+            }
+        )
+    )
+
+)

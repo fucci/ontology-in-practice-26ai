@@ -1,0 +1,260 @@
+page 3 (
+    name: Explain a project
+    alias: EXPLAIN
+    title: Explain a project
+    appearance {
+        pageTemplate: @/standard
+        templateOptions: #DEFAULT#
+    }
+    navigation {
+        cursorFocus: doNotFocusCursor
+    }
+    security {
+        pageAccessProtection: argumentsMustHaveChecksum
+        formAutoComplete: false
+    }
+
+    region pick (
+        name: Pick a project
+        title: Pick a project
+        type: staticContent
+        layout {
+            sequence: 10
+            slot: body
+        }
+        appearance {
+            template: @/standard
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    pageItem P3_PROJECT_ID (
+        type: selectList
+        label {
+            label: Project
+        }
+        layout {
+            sequence: 10
+            region: @pick
+            slot: regionBody
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+        }
+        lov {
+            type: sqlQuery
+            sqlQuery:
+                ```sql
+                select p.name || ' (' || s.description || ')' as d, p.id as r
+                from eba_projects p
+                left join eba_project_status s on s.id = p.status_id
+                order by p.name
+                ```
+            displayExtraValues: false
+            displayNullValue: true
+            nullDisplayValue: - Choose a project -
+        }
+    )
+
+    button explain (
+        buttonName: EXPLAIN
+        label: Explain
+        layout {
+            sequence: 20
+            region: @pick
+            slot: next
+        }
+        appearance {
+            buttonTemplate: @/text
+            hot: true
+            templateOptions: #DEFAULT#
+        }
+        behavior {
+            warnOnUnsavedChanges: doNotCheck
+        }
+    )
+
+    region conclusions (
+        name: What the reasoner concluded
+        title: What the reasoner concluded
+        type: classicReport
+        source {
+            location: localDatabase
+            type: sqlQuery
+            sqlQuery:
+                ```sql
+                select f.thing_kind, f.thing_name, f.class_name, f.class_meaning
+                from mca_ontology_facts f
+                where f.project_id = :P3_PROJECT_ID
+                  and f.class_name not in ('Done task', 'Active project', 'Completed project')
+                order by case f.thing_kind when 'Project' then 1 when 'Milestone' then 2 else 3 end,
+                         f.thing_name, f.class_name
+                ```
+        }
+        layout {
+            sequence: 20
+            slot: body
+        }
+        appearance {
+            template: @/standard
+            templateOptions: #DEFAULT#
+        }
+        reportLayout {
+            numberOfRows: 50
+        }
+        componentAppearance {
+            template: @/standard
+            templateOptions: [
+                #DEFAULT#
+                t-Report--stretch
+                t-Report--rowHighlight
+                t-Report--hideNoPagination
+            ]
+        }
+        messages {
+            whenNoDataFound: Choose a project. If nothing shows, the reasoner found nothing to flag.
+        }
+
+        column THING_KIND (
+            reportColumnQueryId: 1
+            derivedColumn: N
+            heading {
+                heading: Kind
+            }
+            layout {
+                sequence: 1
+            }
+        )
+
+        column THING_NAME (
+            reportColumnQueryId: 2
+            derivedColumn: N
+            heading {
+                heading: Name
+            }
+            layout {
+                sequence: 2
+            }
+        )
+
+        column CLASS_NAME (
+            reportColumnQueryId: 3
+            derivedColumn: N
+            heading {
+                heading: Concluded
+            }
+            layout {
+                sequence: 3
+            }
+        )
+
+        column CLASS_MEANING (
+            reportColumnQueryId: 4
+            derivedColumn: N
+            heading {
+                heading: Meaning
+            }
+            layout {
+                sequence: 4
+            }
+        )
+    )
+
+    region vocabulary (
+        name: The ontology's vocabulary
+        title: The ontology's vocabulary
+        type: classicReport
+        source {
+            location: localDatabase
+            type: sqlQuery
+            sqlQuery:
+                ```sql
+                select class_name, parent_name, members, class_meaning
+                from mca_ontology_classes
+                where members > 0
+                order by parent_name nulls first, members desc, class_name
+                ```
+        }
+        layout {
+            sequence: 30
+            slot: body
+            startNewRow: false
+        }
+        appearance {
+            template: @/standard
+            templateOptions: #DEFAULT#
+        }
+        reportLayout {
+            numberOfRows: 50
+        }
+        componentAppearance {
+            template: @/standard
+            templateOptions: [
+                #DEFAULT#
+                t-Report--stretch
+                t-Report--rowHighlight
+                t-Report--hideNoPagination
+            ]
+        }
+        messages {
+            whenNoDataFound: No data found.
+        }
+
+        column CLASS_NAME (
+            reportColumnQueryId: 1
+            derivedColumn: N
+            heading {
+                heading: Class
+            }
+            layout {
+                sequence: 1
+            }
+        )
+
+        column PARENT_NAME (
+            reportColumnQueryId: 2
+            derivedColumn: N
+            heading {
+                heading: Kind of
+            }
+            layout {
+                sequence: 2
+            }
+        )
+
+        column MEMBERS (
+            reportColumnQueryId: 3
+            derivedColumn: N
+            heading {
+                heading: Members
+            }
+            layout {
+                sequence: 3
+            }
+        )
+
+        column CLASS_MEANING (
+            reportColumnQueryId: 4
+            derivedColumn: N
+            heading {
+                heading: Meaning
+            }
+            layout {
+                sequence: 4
+            }
+        )
+    )
+
+    branch (
+        execution {
+            sequence: 10
+        }
+        behavior {
+            target: {
+                page: 3
+            }
+        }
+    )
+
+)

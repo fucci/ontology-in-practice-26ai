@@ -1,0 +1,197 @@
+@prefix proj: <https://example.org/mca/projects#> .
+@prefix owl:  <http://www.w3.org/2002/07/owl#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd:  <http://www.w3.org/2001/XMLSchema#> .
+@prefix time: <http://www.w3.org/2006/time#> .
+
+# MCA | Project milestones ontology.
+# "Late is not one thing." This file names each meaning of late once, and
+# says what follows from each. project-review.sql section 8 loads these
+# statements into the database, and section 10 lets the database reason
+# with them (OWL 2 RL).
+
+<https://example.org/mca/projects> a owl:Ontology ;
+    rdfs:label "MCA project milestones ontology"@en .
+
+# --- The things a project manager talks about -------------------------------
+proj:Project a owl:Class ;
+    rdfs:label "Project"@en .
+proj:Milestone a owl:Class ;
+    rdfs:subClassOf time:Instant ;
+    rdfs:label "Milestone"@en ;
+    rdfs:comment "A milestone is a point in time: its due date."@en .
+proj:Task a owl:Class ;
+    rdfs:subClassOf time:ProperInterval ;
+    rdfs:label "Task"@en ;
+    rdfs:comment "A task has a beginning and an end, and begins before it ends."@en .
+
+# --- Where a project and a task stand ----------------------------------------
+proj:ProjectStatus a owl:Class ;
+    rdfs:label "Project status"@en .
+proj:Assigned   a proj:ProjectStatus ; rdfs:label "Assigned"@en .
+proj:InProgress a proj:ProjectStatus ; rdfs:label "In progress"@en .
+proj:Completed  a proj:ProjectStatus ; rdfs:label "Completed"@en .
+
+proj:TaskProgress a owl:Class ;
+    rdfs:label "Task progress"@en .
+proj:Open a proj:TaskProgress ; rdfs:label "Open"@en .
+proj:Done a proj:TaskProgress ; rdfs:label "Done"@en .
+
+# --- How they relate ---------------------------------------------------------
+proj:contributesTo a owl:ObjectProperty ;
+    rdfs:domain proj:Task ;
+    rdfs:range proj:Milestone ;
+    rdfs:label "contributes to"@en .
+proj:hasContributingTask a owl:ObjectProperty ;
+    owl:inverseOf proj:contributesTo ;
+    rdfs:label "has contributing task"@en .
+proj:belongsTo a owl:ObjectProperty ;
+    rdfs:domain proj:Milestone ;
+    rdfs:range proj:Project ;
+    rdfs:label "belongs to"@en .
+proj:hasMilestone a owl:ObjectProperty ;
+    owl:inverseOf proj:belongsTo ;
+    rdfs:label "has milestone"@en .
+proj:partOf a owl:ObjectProperty ;
+    rdfs:domain proj:Task ;
+    rdfs:range proj:Project ;
+    rdfs:label "part of"@en ;
+    rdfs:comment "Every task belongs to a project, even one with no milestone."@en .
+proj:hasTask a owl:ObjectProperty ;
+    owl:inverseOf proj:partOf ;
+    rdfs:label "has task"@en .
+proj:hasStatus a owl:ObjectProperty ;
+    rdfs:domain proj:Project ;
+    rdfs:range proj:ProjectStatus ;
+    rdfs:label "has status"@en .
+proj:hasProgress a owl:ObjectProperty ;
+    rdfs:domain proj:Task ;
+    rdfs:range proj:TaskProgress ;
+    rdfs:label "has progress"@en .
+proj:dueDate a owl:DatatypeProperty ;
+    rdfs:domain proj:Milestone ;
+    rdfs:range xsd:date ;
+    rdfs:label "due date"@en .
+proj:endDate a owl:DatatypeProperty ;
+    rdfs:domain proj:Task ;
+    rdfs:range xsd:date ;
+    rdfs:label "scheduled end"@en .
+proj:sourceID a owl:DatatypeProperty ;
+    rdfs:range xsd:integer .
+
+# --- Live and finished work (read from the status columns) -------------------
+proj:ActiveProject a owl:Class ;
+    rdfs:subClassOf proj:Project ;
+    rdfs:label "Active project"@en .
+proj:CompletedProject a owl:Class ;
+    rdfs:subClassOf proj:Project ;
+    owl:disjointWith proj:ActiveProject ;
+    rdfs:label "Completed project"@en .
+proj:StatusAssigned a owl:Restriction ;
+    owl:onProperty proj:hasStatus ; owl:hasValue proj:Assigned ;
+    rdfs:subClassOf proj:ActiveProject .
+proj:StatusInProgress a owl:Restriction ;
+    owl:onProperty proj:hasStatus ; owl:hasValue proj:InProgress ;
+    rdfs:subClassOf proj:ActiveProject .
+proj:StatusCompleted a owl:Restriction ;
+    owl:onProperty proj:hasStatus ; owl:hasValue proj:Completed ;
+    rdfs:subClassOf proj:CompletedProject .
+
+proj:OpenTask a owl:Class ;
+    rdfs:subClassOf proj:Task ;
+    rdfs:label "Open task"@en .
+proj:DoneTask a owl:Class ;
+    rdfs:subClassOf proj:Task ;
+    owl:disjointWith proj:OpenTask ;
+    rdfs:label "Done task"@en .
+proj:ProgressOpen a owl:Restriction ;
+    owl:onProperty proj:hasProgress ; owl:hasValue proj:Open ;
+    rdfs:subClassOf proj:OpenTask .
+proj:ProgressDone a owl:Restriction ;
+    owl:onProperty proj:hasProgress ; owl:hasValue proj:Done ;
+    rdfs:subClassOf proj:DoneTask .
+
+# --- The agreed rules (section 9 applies them to the dates) ------------------
+# Rule 1, planned late: a task should end on or before the milestone it
+# contributes to. A task that ends later "finishes after" that milestone.
+proj:finishesAfter a owl:ObjectProperty ;
+    rdfs:domain proj:Task ;
+    rdfs:range proj:Milestone ;
+    rdfs:label "finishes after"@en .
+proj:hasLateTask a owl:ObjectProperty ;
+    owl:inverseOf proj:finishesAfter ;
+    rdfs:label "has late task"@en .
+# Rule 2, past its end: on the review date, the task's scheduled end has gone.
+# On its own that is not a problem: a done task is meant to be past its end.
+proj:PastScheduledEnd a owl:Class ;
+    rdfs:subClassOf proj:Task ;
+    rdfs:label "Past its scheduled end"@en .
+
+# --- Meanings of late (inferred, never stored in a table) --------------------
+# Late task: planned to finish after its milestone.
+proj:LateTask a owl:Class ;
+    rdfs:subClassOf proj:Task ;
+    rdfs:label "Late task"@en ;
+    rdfs:comment "Planned to finish after the milestone it contributes to."@en .
+proj:FinishesAfterSomeMilestone a owl:Restriction ;
+    owl:onProperty proj:finishesAfter ;
+    owl:someValuesFrom proj:Milestone ;
+    rdfs:subClassOf proj:LateTask .
+
+# Overdue task: still open, and its scheduled end has passed.
+proj:OverdueTask a owl:Class ;
+    rdfs:subClassOf proj:Task ;
+    rdfs:label "Overdue task"@en ;
+    rdfs:comment "Still open after its scheduled end."@en .
+[ owl:intersectionOf ( proj:OpenTask proj:PastScheduledEnd ) ]
+    rdfs:subClassOf proj:OverdueTask .
+
+# A milestone with a late or an overdue task is a milestone at risk.
+proj:MilestoneAtRisk a owl:Class ;
+    rdfs:subClassOf proj:Milestone ;
+    rdfs:label "Milestone at risk"@en .
+proj:HasSomeLateTask a owl:Restriction ;
+    owl:onProperty proj:hasLateTask ;
+    owl:someValuesFrom proj:Task ;
+    rdfs:subClassOf proj:MilestoneAtRisk .
+proj:HasSomeOverdueTask a owl:Restriction ;
+    owl:onProperty proj:hasContributingTask ;
+    owl:someValuesFrom proj:OverdueTask ;
+    rdfs:subClassOf proj:MilestoneAtRisk .
+
+# Building blocks for the project-level definitions below.
+proj:HasSomeMilestoneAtRisk a owl:Restriction ;
+    owl:onProperty proj:hasMilestone ;
+    owl:someValuesFrom proj:MilestoneAtRisk .
+proj:HasSomeOverdueWork a owl:Restriction ;
+    owl:onProperty proj:hasTask ;
+    owl:someValuesFrom proj:OverdueTask .
+proj:HasSomeOpenTask a owl:Restriction ;
+    owl:onProperty proj:hasTask ;
+    owl:someValuesFrom proj:OpenTask .
+
+# Project at risk: still live, with a milestone at risk or overdue work.
+proj:ProjectAtRisk a owl:Class ;
+    rdfs:subClassOf proj:ActiveProject ;
+    rdfs:label "Project at risk"@en ;
+    rdfs:comment "Live work that needs attention now."@en .
+[ owl:intersectionOf ( proj:ActiveProject proj:HasSomeMilestoneAtRisk ) ]
+    rdfs:subClassOf proj:ProjectAtRisk .
+[ owl:intersectionOf ( proj:ActiveProject proj:HasSomeOverdueWork ) ]
+    rdfs:subClassOf proj:ProjectAtRisk .
+
+# Delivered late: finished, but a milestone slipped on the way.
+proj:DeliveredLate a owl:Class ;
+    rdfs:subClassOf proj:CompletedProject ;
+    rdfs:label "Delivered late"@en ;
+    rdfs:comment "History to learn from, not a risk to act on."@en .
+[ owl:intersectionOf ( proj:CompletedProject proj:HasSomeMilestoneAtRisk ) ]
+    rdfs:subClassOf proj:DeliveredLate .
+
+# --- When the record contradicts itself --------------------------------------
+proj:StatusConflict a owl:Class ;
+    rdfs:subClassOf proj:Project ;
+    rdfs:label "Status needs review"@en ;
+    rdfs:comment "Marked completed, but still has open tasks."@en .
+[ owl:intersectionOf ( proj:CompletedProject proj:HasSomeOpenTask ) ]
+    rdfs:subClassOf proj:StatusConflict .

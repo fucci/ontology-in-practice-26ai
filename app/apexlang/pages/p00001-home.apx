@@ -1,0 +1,249 @@
+page 1 (
+    name: Late is not one thing
+    alias: HOME
+    title: Late is not one thing
+    appearance {
+        pageTemplate: @/standard
+        templateOptions: #DEFAULT#
+    }
+    navigation {
+        cursorFocus: doNotFocusCursor
+    }
+    security {
+        pageAccessProtection: argumentsMustHaveChecksum
+        formAutoComplete: false
+    }
+
+    region app-name (
+        name: Hero
+        title: Late is not one thing
+        type: staticContent
+        source {
+            htmlCode:
+                ```html
+                <p>A plain date check calls a project late. The ontology (<code>projects.ttl</code>) names each kind of late, and the database reasoner sorts live risk from history. No table on this page has an at-risk column: every conclusion is inferred from the definitions.</p>
+                ```
+        }
+        layout {
+            sequence: 10
+            slot: breadcrumbBar
+        }
+        appearance {
+            template: @/hero
+            templateOptions: #DEFAULT#
+        }
+        image {
+            fileUrl: #APP_FILES#icons/app-icon-512.png
+        }
+    )
+
+    region before-after (
+        name: Same tables, two answers
+        title: Same tables, two answers
+        type: plSqlDynamicContent
+        source {
+            plsqlCode:
+                ```plsql
+                declare
+                    l_flagged number;
+                    l_total   number;
+                    l_risk    number;
+                    l_late    number;
+                    l_review  number;
+                    procedure tile(p_value number, p_label varchar2, p_note varchar2, p_color varchar2) is
+                    begin
+                        sys.htp.p('<div class="col col-3"><div style="border-left:6px solid ' || p_color
+                            || ';background:var(--ut-component-background-color,#fff);padding:14px 16px;margin:4px 0;border-radius:6px;box-shadow:0 1px 3px rgba(0,0,0,.12);">'
+                            || '<div style="font-size:42px;font-weight:700;line-height:1;">' || p_value || '</div>'
+                            || '<div style="font-size:16px;font-weight:600;margin-top:6px;">' || apex_escape.html(p_label) || '</div>'
+                            || '<div style="font-size:13px;opacity:.75;margin-top:4px;">' || apex_escape.html(p_note) || '</div>'
+                            || '</div></div>');
+                    end;
+                begin
+                    select count(distinct project_id) into l_flagged from mca_milestone_review;
+                    select count(*) into l_total from eba_projects;
+                    select count(distinct case when standing = 'Project at risk' then project_id end),
+                           count(distinct case when standing = 'Delivered late' then project_id end),
+                           count(distinct case when standing = 'Status needs review' then project_id end)
+                      into l_risk, l_late, l_review
+                      from mca_project_standing;
+                    sys.htp.p('<div class="row">');
+                    tile(l_flagged, 'Late by a date check', 'of ' || l_total || ' projects have a task that ends after its milestone', '#707070');
+                    tile(l_risk, 'Project at risk', 'Live work that needs attention now', '#c0392b');
+                    tile(l_late, 'Delivered late', 'History to learn from, not a risk to act on', '#d68910');
+                    tile(l_review, 'Status needs review', 'Marked completed, but still has open tasks', '#2471a3');
+                    sys.htp.p('</div>');
+                    sys.htp.p('<p style="margin-top:12px;">Without the ontology, the same questions return nothing: no table says at risk. '
+                        || 'With it, the 8 flagged projects split into live risk and history, and two records that contradict themselves come to light.</p>');
+                end;
+                ```
+        }
+        layout {
+            sequence: 10
+            slot: body
+        }
+        appearance {
+            template: @/standard
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    region needs-attention (
+        name: Projects at risk, and why
+        title: Projects at risk, and why
+        type: classicReport
+        source {
+            location: localDatabase
+            type: sqlQuery
+            sqlQuery:
+                ```sql
+                select project_name, reason, task_name, milestone_name
+                from mca_projects_at_risk
+                order by project_name, reason, task_name
+                ```
+        }
+        layout {
+            sequence: 20
+            slot: body
+        }
+        appearance {
+            template: @/standard
+            templateOptions: #DEFAULT#
+        }
+        reportLayout {
+            numberOfRows: 50
+        }
+        componentAppearance {
+            template: @/standard
+            templateOptions: [
+                #DEFAULT#
+                t-Report--stretch
+                t-Report--rowHighlight
+                t-Report--hideNoPagination
+            ]
+        }
+        messages {
+            whenNoDataFound: Nothing needs attention today.
+        }
+
+        column PROJECT_NAME (
+            reportColumnQueryId: 1
+            derivedColumn: N
+            heading {
+                heading: Project
+            }
+            layout {
+                sequence: 1
+            }
+        )
+
+        column REASON (
+            reportColumnQueryId: 2
+            derivedColumn: N
+            heading {
+                heading: Reason
+            }
+            layout {
+                sequence: 2
+            }
+        )
+
+        column TASK_NAME (
+            reportColumnQueryId: 3
+            derivedColumn: N
+            heading {
+                heading: Task
+            }
+            layout {
+                sequence: 3
+            }
+        )
+
+        column MILESTONE_NAME (
+            reportColumnQueryId: 4
+            derivedColumn: N
+            heading {
+                heading: Milestone
+            }
+            layout {
+                sequence: 4
+            }
+        )
+    )
+
+    region standings (
+        name: Where every project stands
+        title: Where every project stands
+        type: classicReport
+        source {
+            location: localDatabase
+            type: sqlQuery
+            sqlQuery:
+                ```sql
+                select standing, project_name, meaning
+                from mca_project_standing
+                order by case standing when 'Project at risk' then 1
+                                       when 'Status needs review' then 2
+                                       else 3 end, project_name
+                ```
+        }
+        layout {
+            sequence: 30
+            slot: body
+            startNewRow: false
+        }
+        appearance {
+            template: @/standard
+            templateOptions: #DEFAULT#
+        }
+        reportLayout {
+            numberOfRows: 50
+        }
+        componentAppearance {
+            template: @/standard
+            templateOptions: [
+                #DEFAULT#
+                t-Report--stretch
+                t-Report--rowHighlight
+                t-Report--hideNoPagination
+            ]
+        }
+        messages {
+            whenNoDataFound: No data found.
+        }
+
+        column STANDING (
+            reportColumnQueryId: 1
+            derivedColumn: N
+            heading {
+                heading: Conclusion
+            }
+            layout {
+                sequence: 1
+            }
+        )
+
+        column PROJECT_NAME (
+            reportColumnQueryId: 2
+            derivedColumn: N
+            heading {
+                heading: Project
+            }
+            layout {
+                sequence: 2
+            }
+        )
+
+        column MEANING (
+            reportColumnQueryId: 3
+            derivedColumn: N
+            heading {
+                heading: What it means
+            }
+            layout {
+                sequence: 3
+            }
+        )
+    )
+
+)

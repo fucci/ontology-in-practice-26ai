@@ -1,0 +1,997 @@
+page 8 (
+    name: Ask the Ontology (SPARQL)
+    alias: ASK-THE-ONTOLOGY-SPARQL
+    title: Ask the Ontology (SPARQL)
+    appearance {
+        pageTemplate: @/standard
+        templateOptions: #DEFAULT#
+    }
+    navigation {
+        warnOnUnsavedChanges: false
+    }
+    javaScript {
+        functionAndGlobalVariableDeclaration:
+            ```javascript-browser
+            // Page-wide code, kept out of the page-load code, which APEX caps at 32,767 bytes.
+            // The question chips add their question to the box.
+            document.addEventListener('click', event => {
+              const chip = event.target.closest('#oq-question-chips button');
+              if (!chip) return;
+              event.preventDefault();
+              const question = document.getElementById('oq-question');
+              let next = '';
+              if (!chip.hasAttribute('data-clear')) {
+                const separator = question.value && !/\s$/.test(question.value) ? '\n' : '';
+                next = question.value + separator + chip.dataset.q;
+                if (question.maxLength >= 0 && next.length > question.maxLength) {
+                  apex.message.alert('The question is too long to add this suggestion.');
+                  return;
+                }
+              }
+              question.value = next;
+              question.dispatchEvent(new Event('input', {bubbles: true}));
+              question.focus();
+            });
+            
+            // Graph helpers that need nothing from the page: page.js takes them from window.oqGraph.
+            window.oqGraph = (() => {
+              function svg(name, attrs) {
+                const n=document.createElementNS('http://www.w3.org/2000/svg',name);
+                for(const [k,v] of Object.entries(attrs || {})) n.setAttribute(k,v);
+                return n;
+              }
+              // The whole answer: every path merged, one node per item (ref), one edge per distinct link.
+              function mergePaths(paths) {
+                const nodes=[],edges=[],byId=new Map(),seen=new Set();
+                paths.forEach((path,k)=>{
+                  const indices=path.nodes.map((node,j)=>{
+                    const key=node.ref || JSON.stringify([node.kind,node.label]);
+                    if(!byId.has(key)){byId.set(key,nodes.length);nodes.push({...node,cited:null});}
+                    const id=byId.get(key);
+                    if(j===0)nodes[id].cited=k+1;
+                    return id;
+                  });
+                  for(const edge of path.edges){
+                    const s=indices[edge.s],o=indices[edge.o],key=JSON.stringify([s,edge.p,o]);
+                    if(!seen.has(key)){seen.add(key);edges.push({s,p:edge.p,o});}
+                  }
+                });
+                return {nodes,edges};
+              }
+              const groupOrder={PERSON:0,ORGANISATION:1,EVENT:2,EVIDENCE:3,OBJECT:3,LOCATION:4};
+              function layoutGraph(nodes,edges,whole) {
+                let bands=[];
+                if(whole){
+                  // People on top, then projects, milestones, tasks and comments.
+                  nodes.forEach((n,i)=>{const d=groupOrder[n.group] ?? 3;(bands[d] ||= []).push(i);});
+                  bands=bands.filter(Boolean);
+                } else {
+                  const levels=[0],queue=[0];
+                  for(let pos=0;pos<queue.length;pos++){
+                    const id=queue[pos];
+                    edges.forEach(e=>{const other=e.s===id?e.o:e.o===id?e.s:-1;
+                      if(other>=0 && levels[other]===undefined){levels[other]=levels[id]+1;queue.push(other);}
+                    });
+                  }
+                  nodes.forEach((_,i)=>{const d=levels[i]||0;(bands[d] ||= []).push(i);});
+                  bands=bands.filter(Boolean);
+                }
+                // Long bands wrap into rows so labels stay readable.
+                const perRow=whole?6:5,rows=[];
+                bands.forEach(b=>{for(let i=0;i<b.length;i+=perRow)rows.push(b.slice(i,i+perRow));});
+                const longest=Math.max(...rows.map(r=>r.length)),coords=[];
+                const width=Math.max(310,longest*150),height=Math.max(100,rows.length*94);
+                rows.forEach((row,d)=>row.forEach((id,i)=>{coords[id]=[(i+.5)*width/row.length,46+94*d];}));
+                return {width,height,coords};
+              }
+              return {svg, mergePaths, layoutGraph};
+            })();
+            ```
+        executeWhenPageLoads:
+            ```javascript-browser
+            (() => {
+              const root = document.getElementById('onto-assistant');
+              if (!root) return;
+              const get = id => document.getElementById('oq-' + id);
+              const el = (tag, text, cls) => {
+                const n = document.createElement(tag);
+                if (text != null) n.textContent = text;
+                if (cls) n.className = cls;
+                return n;
+              };
+              const button = (text, fn, cls) => {
+                const n = el('button', text, cls || 't-Button'); n.type = 'button'; n.onclick = fn; return n;
+              };
+              let state = {history:[], turns:[]}, busy = false, pathIndex = 0, retry = null, listOffset = 0;
+              let latestRequest = null;
+              let inspectedNode=null, relationshipsOpen=false;
+              const paneNames={questions:'Questions',graph:'Ontology'};
+              const layout=get('layout');
+              const preferenceKey='mca.380.'+root.dataset.page+'.panes.v1.'+root.dataset.layoutUser;
+              function readPreferences() {
+                try {return JSON.parse(localStorage.getItem(preferenceKey)) || {};} catch {return {};}
+              }
+              function remember(changes) {
+                // Separate tabs can change different panes. Write only the changed settings.
+                try {localStorage.setItem(preferenceKey,JSON.stringify({...readPreferences(),...changes}));}
+                catch { /* The layout remains usable if browser storage is unavailable. */ }
+              }
+              const preferences=readPreferences();
+              function rememberView() {
+                if(!state.answer || !state.turn || !state.conversation)return;
+                // The saved turn owns the immutable path and node order. Load its record links afresh.
+                remember({lastView:{conversation:state.conversation,turn:state.turn,
+                  path:pathIndex,node:inspectedNode,relationshipsOpen}});
+              }
+              const desktopOpen={questions:preferences.questionsOpen!==false,graph:preferences.graphOpen!==false};
+              const widths={questions:preferences.questionsWidth,graph:preferences.graphWidth};
+              const minimum={questions:180,graph:220};
+              let priority=preferences.priority==='graph'?'graph':'questions';
+              let drawer=Object.hasOwn(paneNames,preferences.drawer)?preferences.drawer:null;
+              let compact=root.clientWidth<880, maximised=null;
+              const fullPaneLabels = {...paneNames, chat: 'Question and answer'};
+              const maximiseButtons = {questions: get('questions-maximise'), chat: get('chat-maximise'), graph: get('maximise')};
+              const fullPage = document.createElement('dialog');
+              fullPage.className = 'oq-full-page';
+              root.after(fullPage);
+              const clamp=(value,min,max)=>Math.max(min,Math.min(max,value));
+              function fitPaneWidths() {
+                if(compact || maximised)return;
+                const space=layout.clientWidth, budget=space-320;
+                const rem=parseFloat(getComputedStyle(document.documentElement).fontSize);
+                const defaults={questions:clamp(space*.21,13*rem,18*rem),graph:clamp(space*.32,17*rem,38*rem)};
+                const other=priority==='questions'?'graph':'questions', fitted={};
+                let remaining=budget;
+                // Reserve room for the answer and both open panes when the window narrows.
+                for(const name of [priority,other]){
+                  const reserve=name===priority && desktopOpen[other]?minimum[other]:0;
+                  const wanted=Number.isFinite(widths[name]) && widths[name]>0?widths[name]:defaults[name];
+                  fitted[name]=desktopOpen[name]?Math.round(clamp(wanted,minimum[name],remaining-reserve)):0;
+                  remaining-=fitted[name];
+                }
+                for(const [name,width] of Object.entries(fitted)){
+                  root.style.setProperty('--oq-'+name+'-size',width+'px');
+                  const grip=get(name+'-resize');
+                  grip.setAttribute('aria-valuemin',minimum[name]);
+                  grip.setAttribute('aria-valuemax',budget-fitted[name==='questions'?'graph':'questions']);
+                  grip.setAttribute('aria-valuenow',width || minimum[name]);
+                  grip.setAttribute('aria-valuetext',width+' pixels');
+                }
+              }
+              function updatePanes() {
+                root.classList.toggle('oq-compact',compact);
+                root.classList.toggle('oq-maximised',maximised !== null);
+                get('chat').hidden=maximised !== null && maximised !== 'chat';
+                get('results').hidden=maximised !== 'chat' && compact && drawer!==null;
+                for(const [name,label] of Object.entries(paneNames)){
+                  const open=maximised ? name===maximised : compact ? drawer===name : desktopOpen[name];
+                  const panel=get(name+'-panel'), toggle=get(name+'-toggle');
+                  if(!open && panel.contains(document.activeElement))toggle.focus();
+                  panel.hidden=!open;
+                  toggle.setAttribute('aria-expanded',String(open));
+                  toggle.title=(open?'Collapse ':'Expand ')+label+' pane';
+                  toggle.setAttribute('aria-label',toggle.title);
+                }
+                for (const [name, label] of Object.entries(fullPaneLabels)) {
+                  const sizeButton = maximiseButtons[name];
+                  const active = maximised === name;
+                  sizeButton.title = (active ? 'Restore ' : 'Maximise ') + label + (active ? ' pane size' : ' pane');
+                  sizeButton.setAttribute('aria-label', sizeButton.title);
+                  sizeButton.setAttribute('aria-pressed', String(active));
+                }
+                fitPaneWidths();
+              }
+              function setMaximised(name) {
+                if (name !== null) {
+                  fullPage.setAttribute('aria-label', fullPaneLabels[name]);
+                  if (!fullPage.open) {
+                    fullPage.append(root);
+                    fullPage.showModal();
+                  }
+                } else if (fullPage.open) {
+                  fullPage.close();
+                  fullPage.before(root);
+                }
+                maximised = name;
+                compact = root.clientWidth < 880;
+                updatePanes();
+              }
+              function restorePane() {
+                const button = maximiseButtons[maximised];
+                setMaximised(null);
+                button.focus({preventScroll: true});
+              }
+              fullPage.oncancel = event => { event.preventDefault(); restorePane(); };
+              function setPane(name,open) {
+                if (maximised) setMaximised(null);
+                if(compact){drawer=open?name:null;remember({drawer});}
+                else {desktopOpen[name]=open;remember({[name+'Open']:open});}
+                updatePanes();
+              }
+              for (const [name, sizeButton] of Object.entries(maximiseButtons)) {
+                sizeButton.onclick = () => {
+                  if (maximised === name) restorePane();
+                  else { setMaximised(name); sizeButton.focus({preventScroll: true}); }
+                };
+              }
+              for(const name of Object.keys(paneNames)){
+                get(name+'-toggle').onclick=()=>setPane(name,get(name+'-panel').hidden);
+                const grip=get(name+'-resize'), sign=name==='questions'?1:-1;
+                let drag=null;
+                function resize(width) {
+                  const value=Math.round(clamp(width,minimum[name],Number(grip.getAttribute('aria-valuemax'))));
+                  if(value===Number(grip.getAttribute('aria-valuenow')))return false;
+                  widths[name]=value;priority=name;fitPaneWidths();return true;
+                }
+                function saveWidth() {remember({[name+'Width']:widths[name],priority:name});}
+                grip.onpointerdown=event=>{
+                  if(!event.isPrimary || event.button!==0 || drag)return;
+                  grip.setPointerCapture(event.pointerId);
+                  drag={id:event.pointerId,x:event.clientX,width:Number(grip.getAttribute('aria-valuenow')),changed:false};
+                  layout.classList.add('oq-resizing');grip.classList.add('oq-dragging');
+                };
+                grip.onpointermove=event=>{
+                  if(drag?.id===event.pointerId && !compact && !maximised){
+                    if(resize(drag.width+sign*(event.clientX-drag.x)))drag.changed=true;
+                  }
+                };
+                grip.onlostpointercapture=()=>{
+                  if(drag?.changed)saveWidth();
+                  drag=null;layout.classList.remove('oq-resizing');grip.classList.remove('oq-dragging');
+                };
+                grip.onkeydown=event=>{
+                  const width=Number(grip.getAttribute('aria-valuenow')), step=event.shiftKey?48:16;
+                  const positions={ArrowLeft:width-sign*step,ArrowRight:width+sign*step,
+                    Home:minimum[name],End:Number(grip.getAttribute('aria-valuemax'))};
+                  if(!Object.hasOwn(positions,event.key))return;
+                  event.preventDefault();
+                  if(resize(positions[event.key]))saveWidth();
+                };
+              }
+              root.addEventListener('keydown',event=>{
+                if(event.key!=='Escape' || event.defaultPrevented || (!maximised && !(compact && drawer)))return;
+                event.preventDefault();
+                if(maximised)restorePane();
+                else {const name=drawer;setPane(name,false);get(name+'-toggle').focus();}
+              });
+              new ResizeObserver(([entry])=>{
+                const narrow=entry.contentRect.width<880;
+                if(narrow!==compact){compact=narrow;updatePanes();}else fitPaneWidths();
+              }).observe(root);
+              updatePanes();
+              function sizeViewport() {
+                const viewport=window.visualViewport;
+                const height=viewport?.height ?? window.innerHeight;
+                const toolbarTop=document.querySelector('.a-DevToolbar')?.getBoundingClientRect().top;
+                const usable=toolbarTop>0?Math.min(toolbarTop,height):height;
+                document.documentElement.style.setProperty('--oq-viewport',usable+'px');
+              }
+              window.addEventListener('resize',sizeViewport);
+              window.visualViewport?.addEventListener('resize',sizeViewport);
+              sizeViewport();
+              const record = (n, label) => {
+                if (!n.url) return el('span', label || n.label);
+                const a = el('a', label || n.label, 'oq-link'); a.href = n.url;
+                a.onclick = event => {
+                  event.preventDefault();
+                  // APEX opens record details in its own dialog outside the full-page workspace.
+                  let opener = a;
+                  if (maximised) {
+                    const pane = maximised;
+                    setMaximised(null);
+                    if (pane === 'chat') revealConversation();
+                    if (!a.getClientRects().length) opener = maximiseButtons[pane];
+                    opener.focus({preventScroll:true});
+                  }
+                  apex.navigation.dialog(n.url, {title:n.kind+' · '+n.label.slice(0,60), modal:true, width:780, height:'auto', maxWidth:1000},
+                    't-Dialog-page--standard', apex.jQuery(opener));
+                };
+                return a;
+              };
+              const {svg, mergePaths, layoutGraph} = window.oqGraph;
+              function choosePath(index) {
+                pathIndex=index;inspectedNode=null;relationshipsOpen=false;
+                graph();rememberView();
+              }
+              function graphCanvas(chart, width, height) {
+                const canvas = el('div', null, 'oq-canvas');
+                canvas.tabIndex = 0;
+                canvas.setAttribute('role', 'region');
+                canvas.setAttribute('aria-label', 'Graph canvas. Drag or use arrow keys to pan. Use plus and minus to zoom, or Home to fit.');
+                canvas.style.setProperty('--oq-ratio', width / height);
+                canvas.append(chart);
+                const controls = el('div', null, 'oq-graph-tools');
+                controls.setAttribute('role', 'group');
+                controls.setAttribute('aria-label', 'Graph navigation');
+                const level = el('span', '100%', 'oq-zoom-level');
+                let zoom = 1;
+            
+                function zoomTo(value, event) {
+                  const next = clamp(value, 1, 16);
+                  if (next === zoom) return;
+                  const frame = canvas.getBoundingClientRect(), before = chart.getBoundingClientRect();
+                  const x = event?.clientX ?? frame.left + canvas.clientWidth / 2;
+                  const y = event?.clientY ?? frame.top + canvas.clientHeight / 2;
+                  zoom = next;
+                  canvas.style.setProperty('--oq-zoom', zoom);
+                  canvas.classList.toggle('oq-pannable', zoom > 1);
+                  // Keep the same graph point under the pointer (or at the centre for a button).
+                  const after = chart.getBoundingClientRect();
+                  canvas.scrollBy(after.left + (x - before.left) * after.width / before.width - x,
+                                  after.top + (y - before.top) * after.height / before.height - y);
+                  level.textContent = Math.round(zoom * 100) + '%';
+                  minus.disabled = zoom <= 1;
+                  plus.disabled = zoom >= 16;
+                }
+                function tool(text, label, action) {
+                  const b = button(text, action, 't-Button t-Button--small');
+                  b.title = label;
+                  b.setAttribute('aria-label', label);
+                  return b;
+                }
+                const minus = tool('\u2212', 'Zoom out', () => zoomTo(zoom / 1.5));
+                const plus = tool('+', 'Zoom in', () => zoomTo(zoom * 1.5));
+                minus.disabled = true;
+                controls.append(minus, level, plus, tool('Fit', 'Fit whole graph', () => zoomTo(1)));
+                const directions = {ArrowLeft: [-1,0], ArrowRight: [1,0], ArrowUp: [0,-1], ArrowDown: [0,1]};
+                const arrows = ['\u2190','\u2192','\u2191','\u2193'];
+                function pan([dx, dy]) {
+                  canvas.scrollBy(dx * canvas.clientWidth / 3, dy * canvas.clientHeight / 3);
+                }
+                const panTools = el('div', null, 'oq-pan-tools');
+                Object.entries(directions).forEach(([key, delta], i) =>
+                  panTools.append(tool(arrows[i], 'Pan ' + key.slice(5).toLowerCase(), () => pan(delta))));
+                controls.append(panTools);
+                canvas.onkeydown = e => {
+                  if (e.ctrlKey || e.metaKey || e.altKey) return;
+                  if (directions[e.key]) pan(directions[e.key]);
+                  else if (e.key === '+' || e.key === '=') zoomTo(zoom * 1.5);
+                  else if (e.key === '-') zoomTo(zoom / 1.5);
+                  else if (e.key === 'Home') zoomTo(1);
+                  else return;
+                  e.preventDefault();
+                };
+                canvas.addEventListener('wheel', e => {
+                  if (maximised !== 'graph' || !e.deltaY) return;
+                  e.preventDefault();
+                  const pixels = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? canvas.clientHeight : 1);
+                  zoomTo(zoom * Math.exp(-pixels * .002), e);
+                }, {passive:false});
+                // Touch uses native scrolling. Capture on the original target so a click still selects a node.
+                let drag, moved = false;
+                canvas.onpointerdown = e => {
+                  if (!e.isPrimary || e.button !== 0) return;
+                  moved = false;
+                  if (zoom === 1 || e.pointerType === 'touch') return;
+                  drag = {id:e.pointerId, x:e.clientX, y:e.clientY, left:canvas.scrollLeft, top:canvas.scrollTop};
+                  e.target.setPointerCapture(e.pointerId);
+                };
+                canvas.onpointermove = e => {
+                  if (drag?.id !== e.pointerId) return;
+                  const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+                  if (!moved && Math.hypot(dx, dy) < 4) return;
+                  moved = true;
+                  canvas.scrollTo(drag.left - dx, drag.top - dy);
+                };
+                canvas.onlostpointercapture = e => { if (drag?.id === e.pointerId) drag = null; };
+                canvas.addEventListener('click', e => { if (moved && e.detail) e.stopPropagation(); }, true);
+                return [controls, canvas];
+              }
+            
+              function graph() {
+                const host=get('graph');host.replaceChildren();
+                const paths=state.answer?.paths || [];
+                if (!paths.length) {host.append(el('p',state.answer?'This answer cites no items.':'Ask a question to see the items its answer rests on.','oq-muted'));return;}
+                const canCombine=paths.length>1, whole=canCombine && pathIndex===null;
+                const label=el('label','Show');label.htmlFor='oq-path';
+                const select=el('select');select.id='oq-path';
+                if(canCombine)select.add(new Option('Whole answer ('+paths.length+' cited items)','all'));
+                paths.forEach((p,i)=>select.add(new Option(p.title,String(i))));
+                select.value=whole?'all':String(pathIndex ?? 0);
+                select.onchange=()=>{choosePath(select.value==='all'?null:Number(select.value));get('path').focus();};
+                host.append(label,select);
+                let {nodes,edges}=whole?mergePaths(paths):(paths[pathIndex] || paths[0]);
+                if(!whole)nodes=nodes.map((n,j)=>({...n,cited:j===0?(pathIndex??0)+1:null}));
+                const {width,height,coords}=layoutGraph(nodes,edges,whole);
+                const chart=svg('svg',{viewBox:'0 0 '+width+' '+height,role:'group',
+                  'aria-label':(whole?'Graph of the whole answer.':'Graph of one cited item and its links.')+' Select a node for its record.'});
+                const defs=svg('defs'),marker=svg('marker',{id:'oq-arrow',refX:7,refY:4,markerWidth:8,markerHeight:8,orient:'auto'});
+                marker.append(svg('path',{d:'M0 0 L8 4 L0 8 Z'}));defs.append(marker);chart.append(defs);
+                const groups=[];
+                const lines=edges.map(e=>{
+                  const [x,y]=coords[e.s],[u,v]=coords[e.o],dx=u-x,dy=v-y;
+                  const inset=1/Math.max(Math.abs(dx)/68,Math.abs(dy)/25,1e-6);
+                  const line=svg('line',{x1:x+dx*inset,y1:y+dy*inset,x2:u-dx*inset,y2:v-dy*inset,
+                    class:'oq-edge','marker-end':'url(#oq-arrow)'});
+                  if(/suggested/.test(e.p))line.setAttribute('stroke-dasharray','5 4');
+                  const title=svg('title');title.textContent=nodes[e.s].label+' → '+e.p+' → '+nodes[e.o].label;
+                  line.append(title);chart.append(line);return line;
+                });
+                // A short name on each link, two thirds along it, where links from one node have spread apart. The whole
+                // answer has too many links to name them all, so there a link is named only while one of its nodes is selected.
+                const edgeLabels=edges.map((e,i)=>{
+                  const l=lines[i],at=(a,b)=>+l.getAttribute(a)*.32+ +l.getAttribute(b)*.68,x=at('x1','x2'),y=at('y1','y2');
+                  const t=svg('text',{x,y:y+4,'text-anchor':'middle',class:'oq-edge-label'+(whole?' oq-hidden':''),'aria-hidden':'true'});
+                  t.textContent=e.p.replace(/ \(inferred, suggested\)$/,' (inferred)');
+                  return t;
+                });
+                const info=el('div',null,'oq-inspect');info.setAttribute('aria-live','polite');
+                function inspect(index,highlight=true) {
+                  const n=nodes[index]; groups.forEach((g,i)=>g.setAttribute('aria-pressed',String(i===index)));
+                  lines.forEach((line,i)=>line.classList.toggle('oq-incident',highlight && (edges[i].s===index || edges[i].o===index)));
+                  // Links of the selected node meet at it: name each one towards its other end, so the names do not pile up.
+                  if(whole)edgeLabels.forEach((t,i)=>{
+                    const on=highlight && (edges[i].s===index || edges[i].o===index);t.classList.toggle('oq-hidden',!on);if(!on)return;
+                    const l=lines[i],w=edges[i].s===index?.75:.25,at=(a,b)=>+l.getAttribute(a)*(1-w)+ +l.getAttribute(b)*w;
+                    t.setAttribute('x',at('x1','x2'));t.setAttribute('y',at('y1','y2')+4);
+                  });
+                  info.replaceChildren(el('strong',(n.cited?'['+n.cited+'] ':'')+n.label),el('div',n.kind+' · '+n.ref));
+                  if(n.url)info.append(record(n,'Open record'));
+                }
+                function selectNode(index) {inspectedNode=index;inspect(index);rememberView();}
+                nodes.forEach((n,i)=>{
+                  const [x,y]=coords[i],g=svg('g',{class:'oq-node'+(n.cited?' oq-cited':''),tabindex:0,role:'button',
+                    'aria-label':n.kind+' · '+n.label,transform:'translate('+x+' '+y+')'});
+                  if(n.group)g.setAttribute('data-group',n.group);
+                  g.append(svg('rect',{x:-67,y:-24,width:134,height:48,rx:8}));
+                  const words=n.label.split(/\s+/),rowsText=[''];
+                  words.forEach(w=>{if(rowsText.at(-1).length+w.length>17 && rowsText.at(-1))rowsText.push('');rowsText[rowsText.length-1]=(rowsText.at(-1)+' '+w).trim();});
+                  rowsText.slice(0,2).forEach((l,k)=>{const t=svg('text',{'text-anchor':'middle',y:rowsText.length>1?-4+16*k:4});t.textContent=k===1&&rowsText.length>2?l.slice(0,16)+'…':l.slice(0,18);g.append(t);});
+                  if(n.cited){const t=svg('text',{x:-62,y:-28,class:'oq-num'});t.textContent='['+n.cited+']';g.append(t);}
+                  const tip=svg('title');tip.textContent=n.kind+' · '+n.label;g.append(tip);g.onclick=()=>selectNode(i);
+                  g.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();selectNode(i);}};
+                  chart.append(g);groups.push(g);
+                });
+                chart.append(...edgeLabels);
+                const [controls, canvas] = graphCanvas(chart, width, height);
+                const legend=el('div',null,'oq-legend');
+                [['Person','#2b7bb9'],['Project','#7b4fa0'],['Milestone','#dd6b20'],['Task','#4a5568'],['Comment','#2f855a']]
+                  .forEach(([t,c])=>{const s=el('span',t);s.style.setProperty('--c',c);legend.append(s);});
+                legend.append(el('span','Links are the ontology\'s properties: belongs to, contributes to, finishes after, part of'));
+                legend.lastChild.style.setProperty('--c','transparent');
+                host.append(controls,canvas,legend,info);
+                const details=el('details'), disclosure=el('summary','Relationships ('+edges.length+')');
+                details.append(disclosure);
+                const list=el('ul');edges.forEach(e=>{const li=el('li');li.append(record(nodes[e.s]),' → '+e.p+' → ',record(nodes[e.o]));list.append(li);});
+                details.open=relationshipsOpen;
+                disclosure.onclick=event=>{
+                  event.preventDefault();
+                  relationshipsOpen=!details.open;details.open=relationshipsOpen;rememberView();
+                };
+                details.append(list);host.append(details);
+                if(!Number.isInteger(inspectedNode) || !nodes[inspectedNode])inspectedNode=null;
+                inspect(inspectedNode??0,inspectedNode!==null);
+              }
+              function revealConversation() {
+                if (maximised === 'questions') setMaximised(null);
+                if (compact && drawer) setPane(drawer, false);
+              }
+              function showPath(i) {choosePath(i);setPane('graph',true);get('path')?.focus();}
+              function askQuestion(question) {
+                if(busy)return;
+                if (maximised === 'questions') {
+                  revealConversation();
+                  get('results').focus();
+                }
+                get('question').value=question;
+                return ask();
+              }
+              // The answer text with its [n] citations as buttons that show that cited item in the graph.
+              function summaryBlock(text,count) {
+                const box=el('div',null,'oq-summary');
+                text.split(/\n{2,}/).forEach(para=>{
+                  const p=el('p');
+                  para.split(/(\[\d+\])/).forEach(bit=>{
+                    const m=/^\[(\d+)\]$/.exec(bit);
+                    if(m && Number(m[1])>=1 && Number(m[1])<=count){
+                      const b=button(m[1],()=>showPath(Number(m[1])-1),'oq-cite');
+                      b.title='Show cited item '+m[1]+' in the graph';b.setAttribute('aria-label',b.title);p.append(b);
+                    } else {
+                      bit.split('\n').forEach((line,k)=>{if(k)p.append(el('br'));p.append(document.createTextNode(line));});
+                    }
+                  });
+                  box.append(p);
+                });
+                return box;
+              }
+              const dateFormat = new Intl.DateTimeFormat('en-AU', {
+                day:'numeric', month:'short', year:'numeric', hour:'2-digit', minute:'2-digit'
+              });
+              function byline(item) {
+                const meta=el('span',null,'oq-meta');
+                const time=el('time',dateFormat.format(new Date(item.createdAt)));
+                time.dateTime=item.createdAt;
+                meta.append(time,' · ',item.author);
+                return meta;
+              }
+              function historyButton(item, title, active, onSelect) {
+                const b=button(null,onSelect,'oq-pick');
+                b.id='oq-pick-'+item.id;
+                b.title=title;
+                b.append(el('span',title,'oq-pick-title'),byline(item));
+                if(active)b.setAttribute('aria-current','true');
+                return b;
+              }
+              function usePerson(person, aliases) {
+                revealConversation();
+                const input = get('question');
+                const name = person.name;
+                if (input.value.trim()) {
+                  const pos = input.selectionEnd;
+                  const before = input.value.slice(0, pos), after = input.value.slice(pos);
+                  const insert = (before && !/\s$/.test(before) ? ' ' : '') + name +
+                                 (after && !/^\s/.test(after) ? ' ' : '');
+                  if (input.value.length + insert.length > input.maxLength) {
+                    get('status').textContent = 'The question is too long to add this name.';
+                    input.focus();
+                    return;
+                  }
+                  input.setRangeText(insert, pos, pos, 'end');
+                } else {
+                  const question = person.link === 'PROPOSED' && aliases.length
+                    ? 'Which work do ' + name + ' and ' + aliases[0] + ' share?'
+                    : 'What is ' + name + ' responsible for, and is any of it late or overdue?';
+                  input.value = question.length <= input.maxLength ? question : name.slice(0, input.maxLength);
+                  input.setSelectionRange(input.value.length, input.value.length);
+                }
+                input.focus();
+              }
+            
+              function renderPeople() {
+                const list = get('people'), paths = state.answer?.paths || [];
+                const refs = new Map();
+                paths.forEach((path, pathNumber) => path.nodes.forEach((node, nodeNumber) => {
+                  if (node.ref && !refs.has(node.ref)) refs.set(node.ref, {pathNumber, nodeNumber});
+                }));
+                list.replaceChildren();
+                for (const person of state.people || []) {
+                  const row = el('li');
+                  row.append(el('strong', person.name));
+                  const suggested = person.link === 'PROPOSED';
+                  if (suggested || person.link === 'CONFIRMED') {
+                    row.append(el('span', suggested ? 'Suggested' : 'Confirmed',
+                      'oq-identity-status ' + (suggested ? 'oq-identity-suggested' : 'oq-identity-confirmed')));
+                  }
+                  const aliases = [...new Set(person.members.map(m => m.name).filter(n => n && n !== person.name))];
+                  if (aliases.length) row.append(el('div', (suggested ? 'Possible aliases: ' : 'Also: ') + aliases.join(', '), 'oq-meta'));
+                  const actions = el('div', null, 'oq-person-actions');
+                  actions.append(button('Use in question', () => usePerson(person, aliases), 'oq-person-action'));
+                  const match = refs.get(person.ref) || person.members.map(m => refs.get(m.ref)).find(Boolean);
+                  if (match) actions.append(button('Show in graph', () => {
+                    pathIndex = match.pathNumber;
+                    inspectedNode = match.nodeNumber;
+                    relationshipsOpen = false;
+                    setPane('graph', true);
+                    graph();
+                    rememberView();
+                    get('graph').querySelector('.oq-node[aria-pressed="true"]')?.focus();
+                  }, 'oq-person-action'));
+                  row.append(actions);
+                  list.append(row);
+                }
+                get('people-empty').hidden = list.childElementCount > 0;
+              }
+              function render() {
+                get('case').textContent=state.caseTitle?'Project Data sample: '+state.caseTitle:'';
+                const history=get('history');
+                const focused=history.contains(document.activeElement) && document.activeElement.id;
+                history.replaceChildren();
+                if(!state.history.length)history.append(el('p','Your saved questions will appear here.','oq-muted'));
+                for(const chat of state.history){
+                  const selected=chat.id===state.conversation;
+                  const group=el('div',null,'oq-thread');
+                  group.append(historyButton(chat,chat.title,selected && state.turns.length<=1,()=>load(chat.id)));
+                  if(selected && state.turns.length>1){
+                    const turns=el('div',null,'oq-turn-list');
+                    turns.setAttribute('role','group');
+                    turns.setAttribute('aria-label','Questions in this conversation');
+                    for(const turn of state.turns){
+                      turns.append(historyButton(turn,turn.question,turn.id===state.turn,()=>load(chat.id,turn.id)));
+                    }
+                    group.append(turns);
+                  }
+                  history.append(group);
+                }
+                if(focused)document.getElementById(focused)?.focus({preventScroll:true});
+                const bubble=get('selected');bubble.replaceChildren();
+                const current=state.turns.find(t=>t.id===state.turn);
+                bubble.hidden=!current;
+                if(current)bubble.append(el('p',current.question),byline(current));
+                get('composer-label').textContent=current?'Ask a follow-up':'Your question';
+                const pane=get('answer');pane.replaceChildren();
+                const ans=state.answer;
+                pane.hidden=!ans;
+                get('empty').hidden=!!ans;
+                if(ans){
+                  const h=el('h2','Answer');h.append(el('span',ans.route==='sparql'?'SPARQL · OWL 2 RL':'SQL · ontology views','oq-route'));
+                  pane.append(h);
+                  if(ans.status==='FAILED')pane.append(el('p',ans.summary,'oq-warn'));
+                  else pane.append(summaryBlock(ans.summary,ans.paths.length));
+                  if(ans.status==='NO_DATA')pane.append(el('p','The queries returned no rows; the answer may be incomplete.','oq-muted'));
+                  pane.append(el('small','Retrieved '+state.retrieved+(ans.elapsedMs?' · answered in '+(ans.elapsedMs/1000).toFixed(1)+' s':'')
+                    +(ans.model?' · '+ans.model:'')));
+                  if(ans.queries?.length){
+                    const how=el('details',null,'oq-how');how.append(el('summary','How this was answered'));
+                    ans.queries.forEach((q,k)=>{
+                      const outcome=q.error?'Error: '+q.error:(q.total+(q.total===1?' row':' rows')+(q.total>q.rows?' ('+q.rows+' shown to the model)':''));
+                      how.append(el('p',(k+1)+'. '+(q.purpose||'Query')+' · '+outcome+(q.retry?' · '+q.retry:''),'oq-how-step'));
+                      how.append(el('pre',q.query||''));
+                      if(q.note)how.append(el('p',q.note,'oq-muted'));
+                    });
+                    how.append(el('p','Wording: written by the model from the query rows only; its citations were checked against those rows.','oq-muted'));
+                    pane.append(how);
+                  }
+                  if(ans.paths.length){
+                    pane.append(el('h3','Cited items ('+ans.paths.length+')'));
+                    const rows=el('ol');rows.start=listOffset+1;
+                    ans.paths.slice(listOffset,listOffset+10).forEach((p,k)=>{const i=k+listOffset,li=el('li');
+                      p.parts.forEach(part=>li.append(typeof part==='number'?record(p.nodes[part]):document.createTextNode(part)));
+                      li.append(button('Show connections',()=>showPath(i),'oq-path-btn'));rows.append(li);
+                    });
+                    pane.append(rows);
+                    if(listOffset>0)pane.append(button('Previous items',()=>{listOffset-=10;render();}));
+                    if(listOffset+10<ans.paths.length)pane.append(button('More items',()=>{listOffset+=10;render();}));
+                  }
+                }
+                renderPeople();
+                const models=get('model');
+                if(!models.options.length)(state.services||[]).forEach(m=>{const o=document.createElement('option');o.value=m.id;o.textContent=m.name;models.append(o);});
+                const examples=get('examples');examples.replaceChildren();
+                (state.suggested || []).forEach(q=>examples.append(button(q,()=>askQuestion(q))));
+                graph();
+              }
+              async function request(data,restore) {
+                if(busy)return;
+                latestRequest=data;
+                busy=!(data.x01==='load' && !data.x02);
+                get('ask').disabled=busy;
+                get('new').disabled=true;
+                get('status').textContent=data.x01==='ask'?'The model is writing and running queries over the project ontology… (usually 5–20 s)':'Loading…';
+                try {
+                  let response=await apex.server.process('ONTOLOGY_DIALOG',data,{dataType:'json'});
+                  if(latestRequest!==data)return;
+                  if(restore && response.error==='Conversation or record unavailable.'){
+                    const last=readPreferences().lastView;
+                    if(last?.conversation===restore.conversation && last.turn===restore.turn)remember({lastView:null});
+                    response=await apex.server.process('ONTOLOGY_DIALOG',{x01:'load'},{dataType:'json'});
+                    if(latestRequest!==data)return;
+                  }
+                  if(response.error)throw new Error(response.error);
+                  state=response;listOffset=0;retry=null;
+                  const paths=state.answer?.paths || [];
+                  pathIndex=paths.length>1?null:0;
+                  inspectedNode=null;relationshipsOpen=false;
+                  if(restore && restore.conversation===state.conversation && restore.turn===state.turn &&
+                     ((restore.path===null && pathIndex===null) ||
+                      (Number.isInteger(restore.path) && restore.path>=0 && restore.path<paths.length))){
+                    pathIndex=restore.path;inspectedNode=restore.node;relationshipsOpen=restore.relationshipsOpen===true;
+                  }
+                  if(data.x01==='ask' && get('question').value.trim()===data.x04)get('question').value='';
+                  render();get('results').scrollTop=0;get('status').textContent='';
+                  if(!restore)rememberView();
+                  if(!restore && !maximised && compact && drawer && state.answer){
+                    setPane(drawer,false);get('results').focus();
+                  }
+                } catch(e){
+                  if(latestRequest===data)get('status').textContent=(e.message || 'Request could not finish.')+' Please try again.';
+                } finally {
+                  if(latestRequest===data){
+                    latestRequest=null;busy=false;get('ask').disabled=false;get('new').disabled=false;
+                  }
+                }
+              }
+              function load(id,turn,restore) {
+                if (id && !restore && maximised === 'questions') {
+                  revealConversation();
+                  get('results').focus();
+                }
+                return request({x01:'load',x02:id||'',x03:turn||''},restore);
+              }
+              function ask() {
+                if(busy)return;
+                const q=get('question').value.trim();if(!q){get('question').focus();return;}
+                const signature=JSON.stringify([state.conversation,state.turn,q]);
+                if(!retry || retry.signature!==signature)retry={signature,key:crypto.randomUUID()};
+                return request({x01:'ask',x02:state.conversation||'',x03:state.turn||'',x04:q,x05:retry.key,x06:get('model').value||''});
+              }
+              get('ask').onclick=ask;
+              get('question').addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();ask();}});
+              get('new').onclick=()=>{
+                remember({lastView:null});
+                state={history:state.history,turns:[],suggested:state.suggested,caseTitle:state.caseTitle,people:state.people};
+                retry=null;
+                get('question').value='';
+                revealConversation();
+                render();
+                get('question').focus();
+                load();
+              };
+              get('question').onkeydown=e=>{if(e.key==='Enter' && !e.shiftKey){e.preventDefault();ask();}};
+              const lastView=preferences.lastView;
+              const savedId=id=>typeof id==='string' && /^[0-9a-f]{32}$/i.test(id);
+              if(savedId(lastView?.conversation) && savedId(lastView?.turn)){
+                load(lastView.conversation,lastView.turn,lastView);
+              }else load();
+            })();
+            ```
+    }
+    css {
+        inline:
+            ```css
+            /* The Universal Theme sets its sticky header height after the initial page render. */
+            #t_Body_content:has(#onto-assistant) {height:calc(var(--oq-viewport,100dvh) - var(--js-sticky-top,0px));min-height:0}
+            #t_Body_content :has(#onto-assistant) {height:100%;min-height:0;box-sizing:border-box}
+            #t_Body_content:has(#onto-assistant) .t-Footer {display:none}
+            #onto-assistant {
+              --oq-surface:var(--ut-component-background-color,#fff);
+              --oq-ink:var(--ut-component-text-default-color,#202d38);
+              --oq-muted:color-mix(in srgb,var(--oq-ink) 72%,var(--oq-surface));
+              --oq-line:color-mix(in srgb,var(--oq-ink) 18%,var(--oq-surface));
+              --oq-soft:color-mix(in srgb,var(--oq-ink) 4%,var(--oq-surface));
+              --oq-selected:color-mix(in srgb,#368ac6 15%,var(--oq-surface));
+              --oq-accent:var(--ut-link-text-color,#17598d);
+              color:var(--oq-ink);width:100%;height:100%;min-height:0;display:flex;flex-direction:column;margin:0 auto;
+            }
+            #onto-assistant [hidden] {display:none}
+            .oq-header {
+              /* The split-pane widths also locate the middle of the answer pane in the header. */
+              --oq-chat-center:calc((100% + var(--oq-questions-size,0px) - var(--oq-graph-size,0px)) / 2);
+              display:grid;grid-template-columns:minmax(0,calc(var(--oq-chat-center) - 1.125rem)) 2.25rem minmax(0,1fr);
+              align-items:center;flex:none;margin:0 0 .65rem;
+            }
+            .oq-header-start {display:flex;align-items:center;gap:.5rem;min-width:0}
+            .oq-header > .oq-tools {justify-self:end}
+            :is(.oq-compact,.oq-maximised) .oq-header {--oq-chat-center:50%}
+            .oq-compact .oq-header-start {display:contents}
+            .oq-compact .oq-header h1 {grid-column:1/-1;grid-row:2;margin-top:.25rem}
+            .oq-compact .oq-header-start .oq-tools {grid-area:1/1}
+            .oq-compact #oq-chat-maximise {grid-area:1/2}
+            .oq-compact .oq-header > .oq-tools {grid-area:1/3}
+            .oq-header h1 {flex:1;min-width:0;overflow-wrap:anywhere;font-size:clamp(1.2rem,2vw,1.65rem);line-height:1.2;margin:0}
+            .oq-tools {display:flex;align-items:center;gap:.125rem}
+            .oq-tool {display:inline-grid;place-items:center;flex:none;width:2.25rem;height:2.25rem;border:0;border-radius:50%;color:var(--oq-ink);background:transparent;cursor:pointer}
+            .oq-tool:hover,.oq-tool:focus-visible {background:var(--oq-line)}
+            .oq-tool[aria-expanded=true] {background:var(--oq-soft)}
+            .oq-tool[aria-expanded=true]:hover {background:var(--oq-line)}
+            .oq-panel-icon,.oq-size-icon {display:block;position:relative;width:1rem;height:.875rem;box-sizing:border-box}
+            .oq-panel-icon {border:1.4px solid currentColor;border-radius:3px}
+            .oq-panel-icon::before {content:"";position:absolute;inset-block:0;width:30%;box-sizing:border-box}
+            #oq-questions-toggle .oq-panel-icon::before {inset-inline-start:0;border-inline-end:1px solid currentColor}
+            #oq-graph-toggle .oq-panel-icon::before {inset-inline-end:0;border-inline-start:1px solid currentColor}
+            .oq-tool[aria-expanded=true] .oq-panel-icon::before {background:color-mix(in srgb,currentColor 16%,transparent)}
+            .oq-size-icon::before,.oq-size-icon::after {content:"";position:absolute;width:.4rem;height:.4rem}
+            .oq-size-icon::before {top:0;left:0;border-top:1.5px solid;border-left:1.5px solid}
+            .oq-size-icon::after {bottom:0;right:0;border-bottom:1.5px solid;border-right:1.5px solid}
+            .oq-tool[aria-pressed=true] .oq-size-icon::before,.oq-tool[aria-pressed=true] .oq-size-icon::after {transform:rotate(180deg)}
+            .oq-layout {--oq-left:var(--oq-questions-size,21%);--oq-right:var(--oq-graph-size,32%);display:grid;grid-template-columns:var(--oq-left) minmax(0,1fr) var(--oq-right);grid-template-rows:minmax(0,1fr);flex:1;min-height:0;overflow:hidden;background:var(--oq-surface);border:1px solid var(--oq-line);border-radius:.75rem}
+            .oq-layout:has(> #oq-questions-panel[hidden]) {--oq-left:0px}
+            .oq-layout:has(> #oq-graph-panel[hidden]) {--oq-right:0px}
+            .oq-chat {grid-area:1/2;display:grid;grid-template-rows:minmax(0,1fr) auto;min-width:0;min-height:0}
+            #oq-results,.oq-side-content {min-height:0;min-width:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
+            #oq-results {padding:clamp(.8rem,2vw,1.6rem);scrollbar-gutter:stable}
+            #oq-empty {max-width:32rem;margin:1rem auto;color:var(--oq-muted);text-align:center}
+            #oq-compose {border-top:1px solid var(--oq-line);padding:.8rem clamp(.8rem,2vw,1.5rem);background:var(--oq-surface)}
+            .oq-side-pane {position:relative;display:flex;flex-direction:column;min-width:0;min-height:0;background:var(--oq-soft)}
+            .oq-resize {position:absolute;inset-block:0;width:14px;z-index:2;display:grid;place-items:center;cursor:col-resize;touch-action:none;user-select:none}
+            #oq-questions-resize {inset-inline-end:-9px}
+            #oq-graph-resize {inset-inline-start:-9px}
+            .oq-resize::before,.oq-resize::after {content:"";grid-area:1/1;border-radius:2px}
+            .oq-resize::before {width:3px;height:2rem;background:var(--oq-muted);opacity:.55}
+            .oq-resize:is(:hover,:focus-visible,.oq-dragging)::after {width:2px;height:100%;background:var(--oq-accent)}
+            .oq-resize:is(:hover,:focus-visible,.oq-dragging)::before {background:var(--oq-accent);opacity:1}
+            .oq-resizing,.oq-resizing * {cursor:col-resize!important;user-select:none!important}
+            .oq-compact .oq-resize,.oq-maximised .oq-resize {display:none}
+            #oq-questions-panel {grid-area:1/1;border-inline-end:1px solid var(--oq-line)}
+            #oq-graph-panel {grid-area:1/3;border-inline-start:1px solid var(--oq-line)}
+            .oq-pane-head {flex:none;padding:.8rem 1rem;border-bottom:1px solid var(--oq-line)}
+            .oq-side-content {flex:1;padding:1rem}
+            #onto-assistant h2 {font-size:1.05rem;line-height:1.4;margin:0 0 .65rem}
+            #onto-assistant .oq-pane-head h2 {margin:0}
+            .oq-suggestions {margin:.5rem 0 1rem}
+            .oq-how {margin:.75rem 0}
+            .oq-how summary {font-weight:600;color:var(--oq-accent);cursor:pointer}
+            .oq-how-step {margin:.5rem 0 .25rem;font-size:.875rem}
+            .oq-how pre {white-space:pre-wrap;overflow-wrap:anywhere;font-size:.75rem;background:var(--ut-component-highlight-background-color,#f4f4f4);padding:.5rem;border-radius:4px;max-height:16rem;overflow:auto}
+            .oq-directory {margin-top:1rem;padding-top:.7rem;border-top:1px solid var(--oq-line);overflow-wrap:anywhere}
+            .oq-directory > summary {color:var(--oq-accent)}
+            #oq-people {list-style:none;padding:0;margin:.35rem 0}
+            #oq-people li {padding:.55rem 0}
+            #oq-people li + li {border-top:1px solid var(--oq-line)}
+            .oq-identity-status {display:inline-block;margin-inline-start:.4rem;padding:.05rem .35rem;border:1px solid currentColor;border-radius:.35rem;font-size:.72rem}
+            .oq-identity-suggested {color:light-dark(#754309,#ffd493)}
+            .oq-identity-confirmed {color:light-dark(#235a37,#a9e4be)}
+            .oq-person-actions {display:flex;flex-wrap:wrap;gap:.2rem .65rem}
+            .oq-person-action {padding:.2rem 0;border:0;background:transparent;color:var(--oq-accent);font:inherit;font-size:.8125rem;text-align:start;text-decoration:underline;cursor:pointer}
+            .oq-suggestions summary {font-weight:600;color:var(--oq-accent)}
+            #onto-assistant h3 {font-size:1rem;margin:1rem 0 .35rem}
+            #onto-assistant h4 {margin:.65rem 0 .2rem}
+            #oq-new {width:100%;display:flex;align-items:center;justify-content:center;gap:.4rem;margin-bottom:.75rem;min-height:2.25rem}
+            #oq-history {display:flex;flex-direction:column;gap:.15rem}
+            .oq-pick {display:block;width:100%;text-align:start;border:0;background:transparent;color:inherit;font:inherit;line-height:1.35;padding:.55rem .65rem;border-radius:.5rem;cursor:pointer}
+            .oq-pick:hover {background:var(--oq-soft)}
+            .oq-pick[aria-current="true"] {background:var(--oq-selected);box-shadow:inset 3px 0 var(--oq-accent)}
+            .oq-pick-title {font-size:.875rem;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+            .oq-pick[aria-current="true"] .oq-pick-title {font-weight:600}
+            .oq-meta {display:block;font-size:.75rem;line-height:1.45;color:var(--oq-muted);margin-top:.18rem;overflow-wrap:anywhere}
+            .oq-muted,#oq-status,#oq-answer small {color:var(--oq-muted);font-size:.8125rem}
+            .oq-turn-list {margin:.1rem 0 .35rem .7rem;border-inline-start:1px solid var(--oq-line);padding-inline-start:.35rem}
+            #oq-selected {margin:0 0 1rem auto;padding:.7rem 1rem;background:#235e91;color:white;width:fit-content;max-width:90%;border-radius:1rem 1rem .25rem 1rem;overflow-wrap:anywhere}
+            #oq-selected p {margin:0;line-height:1.45}
+            #oq-selected .oq-meta {color:#e0ebf5;margin-top:.35rem}
+            #oq-answer {background:var(--oq-soft);border-radius:1rem 1rem 1rem .25rem;padding:1rem 1.1rem;margin-bottom:1.25rem;line-height:1.55;overflow-wrap:anywhere}
+            #oq-answer p {margin:.25rem 0}
+            #oq-answer small {display:block;margin:.35rem 0 .65rem}
+            #onto-assistant label {display:block;font-weight:600;margin:.75rem 0 .35rem}
+            #oq-compose label {font-size:1.05rem;margin:0 0 .55rem}
+            #onto-assistant textarea,#onto-assistant select {background:var(--oq-surface);color:inherit;font:inherit;border:1px solid var(--oq-line);border-radius:.5rem;padding:.55rem;width:100%;margin-bottom:.55rem;box-sizing:border-box}
+            #oq-question {resize:vertical;min-height:2.75rem;max-height:18dvh;display:block}
+            #onto-assistant :is(button,a,select,textarea,summary,[tabindex]):focus-visible {outline:2px solid var(--oq-accent);outline-offset:-2px}
+            .oq-actions {display:flex;align-items:center;gap:.65rem}
+            #oq-examples {display:flex;flex-wrap:wrap;gap:.4rem;margin:.5rem 0 1.25rem}
+            #oq-examples button {white-space:normal;line-height:1.4;text-align:start;border:1px solid var(--oq-line);border-radius:1rem;color:var(--oq-accent);background:var(--oq-surface);padding:.3rem .7rem;font:inherit;font-size:.8125rem;cursor:pointer}
+            #oq-examples button:hover {background:var(--oq-selected)}
+            #onto-assistant summary {cursor:pointer;font-weight:600}
+            #onto-assistant .oq-link {max-width:100%;overflow-wrap:anywhere;color:var(--oq-accent);text-decoration:underline}
+            #oq-answer ol {padding-left:1.4rem}
+            #oq-answer li {margin-bottom:.65rem}
+            #oq-answer .oq-path-btn {display:block;padding:.15rem 0;border:0;background:transparent;color:var(--oq-accent);cursor:pointer}
+            #oq-graph .oq-graph-tools, .oq-pan-tools {display:flex;align-items:center;gap:.25rem}
+            #oq-graph .oq-graph-tools {flex-wrap:wrap;margin:0 0 .5rem}
+            .oq-graph-tools button {min-width:2rem;min-height:2rem}
+            .oq-zoom-level {min-width:4ch;text-align:center;font-variant-numeric:tabular-nums}
+            #oq-graph .oq-canvas {
+              container-type:size;display:grid;grid-template-columns:max-content;grid-template-rows:max-content;
+              justify-content:safe center;align-content:safe center;overflow:auto;user-select:none;
+              width:100%;aspect-ratio:var(--oq-ratio);min-height:9rem;max-height:52dvh;
+              background:var(--oq-soft);border-radius:.6rem;
+            }
+            #oq-graph .oq-pannable {cursor:grab}
+            #oq-graph .oq-pannable:active {cursor:grabbing}
+            #oq-graph svg {display:block;width:calc(min(100cqw, 100cqh * var(--oq-ratio)) * var(--oq-zoom,1));height:auto}
+            #oq-graph .oq-node rect {fill:var(--ut-component-background-color,#fff);stroke:var(--ut-link-text-color,#075d83);stroke-width:1.5}
+            #oq-graph .oq-node:focus rect,#oq-graph .oq-node[aria-pressed="true"] rect {stroke-width:3.5}
+            #oq-graph .oq-node text {fill:var(--ut-component-text-default-color,#23353f);font:13px system-ui}
+            #oq-graph .oq-node {cursor:pointer} #oq-graph .oq-edge {stroke:var(--ut-component-text-muted-color,#546975);stroke-width:1.5}
+            #oq-graph .oq-edge-label {font:11px system-ui;fill:var(--ut-component-text-default-color,#23353f);stroke:var(--oq-surface,#fff);stroke-width:4px;stroke-linejoin:round;paint-order:stroke;pointer-events:none}
+            #oq-graph .oq-edge-label.oq-hidden {display:none}
+            #oq-graph .oq-edge.oq-incident {stroke:var(--ut-link-text-color,#075d83);stroke-width:3}
+            #oq-graph svg marker path {fill:var(--ut-component-text-muted-color,#546975)}
+            #oq-graph .oq-inspect {margin:.7rem 0;padding:.6rem;border-left:3px solid var(--ut-link-text-color,#075d83);overflow-wrap:anywhere}
+            .oq-compact .oq-layout {grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto}
+            .oq-compact .oq-chat {display:contents}
+            .oq-compact #oq-results,.oq-compact #oq-questions-panel,.oq-compact #oq-graph-panel {grid-area:1/1;border-inline:0}
+            .oq-compact #oq-compose {grid-area:2/1}
+            dialog.oq-full-page {
+              position:fixed;inset:0;box-sizing:border-box;width:100%;height:100%;max-width:none;max-height:none;
+              margin:0;padding:.75rem;border:0;background:var(--ut-component-background-color,#fff);overscroll-behavior:contain;
+            }
+            .oq-maximised .oq-layout {grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr)}
+            .oq-maximised .oq-chat {display:grid;grid-area:1/1}
+            .oq-maximised :is(#oq-questions-panel,#oq-graph-panel) {grid-area:1/1;border:0}
+            .oq-maximised #oq-graph .oq-canvas {height:60dvh;max-height:none}
+            /* Additions: data line, citation chips, group colours, answer status, model picker. */
+            .oq-case {font-size:.8125rem;color:var(--oq-muted);margin:-.4rem 0 .6rem}
+            .oq-route {display:inline-block;font-size:.7rem;font-weight:700;letter-spacing:.02em;padding:.05rem .45rem;border-radius:.5rem;border:1px solid var(--oq-line);background:var(--oq-surface);margin-inline-start:.4rem;vertical-align:middle}
+            #oq-answer .oq-summary p {margin:0 0 .6rem}
+            #oq-answer .oq-cite {font:inherit;font-size:.75rem;line-height:1.2;border:1px solid color-mix(in srgb,var(--oq-accent) 45%,var(--oq-surface));border-radius:.5rem;padding:0 .3rem;margin:0 1px;background:var(--oq-surface);color:var(--oq-accent);cursor:pointer;vertical-align:baseline}
+            #oq-answer .oq-cite:hover {background:var(--oq-selected)}
+            #oq-answer .oq-warn {color:#b03a2e}
+            #oq-graph .oq-node[data-group="PERSON"] rect {fill:color-mix(in srgb,#2b7bb9 14%,var(--oq-surface));stroke:#2b7bb9}
+            #oq-graph .oq-node[data-group="EVENT"] rect {fill:color-mix(in srgb,#dd6b20 12%,var(--oq-surface));stroke:#c05621}
+            #oq-graph .oq-node[data-group="EVIDENCE"] rect {fill:color-mix(in srgb,#4a5568 10%,var(--oq-surface));stroke:#4a5568}
+            #oq-graph .oq-node[data-group="LOCATION"] rect {fill:color-mix(in srgb,#2f855a 12%,var(--oq-surface));stroke:#2f855a}
+            #oq-graph .oq-node:is([data-group="OBJECT"],[data-group="ORGANISATION"]) rect {fill:color-mix(in srgb,#7b4fa0 12%,var(--oq-surface));stroke:#7b4fa0}
+            #oq-graph .oq-node.oq-cited rect {stroke-width:2.5}
+            #oq-graph .oq-node .oq-num {font-size:11px;font-weight:700;fill:var(--oq-accent)}
+            #oq-graph .oq-legend {display:flex;flex-wrap:wrap;gap:.3rem .8rem;font-size:.75rem;color:var(--oq-muted);margin:.4rem 0}
+            #oq-graph .oq-legend span::before {content:"";display:inline-block;width:.7rem;height:.7rem;border-radius:3px;margin-inline-end:.3rem;vertical-align:-1px;background:var(--c)}
+            
+            /* Suggested-question chips under the question box: each adds its question; Clear empties the box (handler in page-global.js). */
+            .oq-chips {display:flex;flex-wrap:wrap;align-items:center;gap:.35rem;margin:-.2rem 0 .6rem}
+            .oq-chips span {font-size:.78rem;color:var(--oq-muted)}
+            .oq-chips button {font:inherit;font-size:.78rem;line-height:1.3;border:1px solid var(--oq-accent);border-radius:.75rem;padding:.1rem .65rem;background:var(--oq-surface);color:var(--oq-accent);cursor:pointer}
+            .oq-chips button:hover,.oq-chips button:focus-visible {background:var(--oq-accent);color:var(--oq-surface)}
+            /* The middle frame reads as a conversation: smaller body text, lighter headings, tighter answer bubble. */
+            #oq-chat {font-size:.875rem;line-height:1.5}
+            #oq-chat h2 {font-size:.95rem;font-weight:600}
+            #oq-answer {padding:.75rem .9rem;line-height:1.5;margin-bottom:1rem}
+            #oq-answer p {margin:0 0 .5rem}
+            #oq-compose label {font-size:.95rem}
+            #onto-assistant #oq-question {font-size:.875rem}
+            #onto-assistant select.oq-model {width:auto;margin:0 0 0 .5rem;padding:.3rem .4rem;font-size:.8rem}
+            ```
+    }
+    security {
+        browserCache: false
+    }
+
+    region assistant (
+        name: Ontology assistant
+        type: staticContent
+        source {
+            htmlCode:
+                ```html
+                <div id="onto-assistant" data-layout-user="&APP_USER!ATTR." data-page="8">
+                  <header class="oq-header">
+                    <div class="oq-header-start">
+                      <div class="oq-tools">
+                        <button id="oq-questions-toggle" class="oq-tool" type="button" aria-controls="oq-questions-panel" aria-expanded="true" aria-label="Collapse Questions pane" title="Collapse Questions pane"><span class="oq-panel-icon" aria-hidden="true"></span></button>
+                        <button id="oq-questions-maximise" class="oq-tool" type="button" aria-controls="oq-questions-panel" aria-label="Maximise Questions pane" title="Maximise Questions pane"><span class="oq-size-icon" aria-hidden="true"></span></button>
+                      </div>
+                      <h1>Ask the Ontology (SPARQL)</h1>
+                    </div>
+                    <button id="oq-chat-maximise" class="oq-tool" type="button" aria-controls="oq-chat" aria-label="Maximise Question and answer pane" title="Maximise Question and answer pane"><span class="oq-size-icon" aria-hidden="true"></span></button>
+                    <div class="oq-tools">
+                      <button id="oq-maximise" class="oq-tool" type="button" aria-controls="oq-graph-panel" aria-label="Maximise Ontology pane" title="Maximise Ontology pane"><span class="oq-size-icon" aria-hidden="true"></span></button>
+                      <button id="oq-graph-toggle" class="oq-tool" type="button" aria-controls="oq-graph-panel" aria-expanded="true" aria-label="Collapse Ontology pane" title="Collapse Ontology pane"><span class="oq-panel-icon" aria-hidden="true"></span></button>
+                    </div>
+                  </header>
+                  <p class="oq-case" id="oq-case"></p>
+                  <div class="oq-layout" id="oq-layout">
+                    <aside id="oq-questions-panel" class="oq-side-pane" aria-labelledby="oq-questions-title">
+                      <div id="oq-questions-resize" class="oq-resize" role="separator" tabindex="0" aria-label="Resize Questions pane" aria-orientation="vertical" aria-controls="oq-questions-panel" title="Resize Questions pane"></div>
+                      <header class="oq-pane-head"><h2 id="oq-questions-title">Questions</h2></header>
+                      <div class="oq-side-content">
+                        <button type="button" class="t-Button t-Button--small" id="oq-new"><span aria-hidden="true" class="fa fa-plus"></span>New Question</button>
+                        <details class="oq-suggestions" open><summary>Suggested questions</summary><div id="oq-examples" role="group" aria-label="Suggested questions"></div></details>
+                        <nav aria-label="Questions"><h3>Saved conversations</h3><div id="oq-history"></div></nav>
+                        <details class="oq-directory" open>
+                          <summary>Who’s Who</summary>
+                          <ul id="oq-people" aria-label="Project leads and assignees"></ul>
+                          <p id="oq-people-empty" class="oq-muted" hidden>No people yet.</p>
+                        </details>
+                      </div>
+                    </aside>
+                    <section id="oq-chat" class="oq-chat" aria-label="Question and answer">
+                      <div id="oq-results" role="region" aria-label="Results" tabindex="0">
+                        <p id="oq-empty">Choose a saved or suggested question, or type one below. The model writes SPARQL over the project RDF graph (MCA_PLAN_KB), which Oracle runs with OWL 2 RL inference, and the answer cites the projects, milestones and tasks it rests on. People, budgets and costs are not in the graph yet.</p>
+                        <div id="oq-selected" hidden></div>
+                        <div id="oq-answer" hidden></div>
+                      </div>
+                      <div id="oq-compose">
+                        <label id="oq-composer-label" for="oq-question">Your question</label>
+                        <textarea id="oq-question" rows="2" maxlength="1500" placeholder="Ask about projects, milestones, tasks or people (Ctrl+Enter to ask)"></textarea>
+                        <div id="oq-question-chips" class="oq-chips" role="group" aria-label="Add a suggested question"><span>Try:</span><button type="button" data-q="Which projects need attention now, and why?" title="Add: Which projects need attention now, and why?">Attention</button><button type="button" data-q="Which completed projects were delivered late, and which milestones slipped?" title="Add: Which completed projects were delivered late, and which milestones slipped?">Late history</button><button type="button" data-q="Which projects are marked completed but still have open work?" title="Add: Which projects are marked completed but still have open work?">Status</button><button type="button" data-q="Which milestones are at risk, and which tasks put them at risk?" title="Add: Which milestones are at risk, and which tasks put them at risk?">Milestones</button><button type="button" data-q="Which tasks are overdue, and which milestones do they hold up?" title="Add: Which tasks are overdue, and which milestones do they hold up?">Overdue</button><button type="button" data-q="Which classes did the reasoner place each active project in, and through which milestones or tasks?" title="Add: Which classes did the reasoner place each active project in, and through which milestones or tasks?">Classes</button><button type="button" data-q="For each active project, how many of its tasks are open, done, late and overdue?" title="Add: For each active project, how many of its tasks are open, done, late and overdue?">Task mix</button><button type="button" data-clear title="Clear the question">Clear</button></div>
+                        <div class="oq-actions">
+                          <button class="t-Button t-Button--hot" type="button" id="oq-ask">Ask</button>
+                          <select id="oq-model" class="oq-model" aria-label="Model" title="Generative AI service"></select>
+                          <span id="oq-status" role="status" aria-live="polite"></span>
+                        </div>
+                      </div>
+                    </section>
+                    <section id="oq-graph-panel" class="oq-side-pane" aria-labelledby="oq-graph-title">
+                      <div id="oq-graph-resize" class="oq-resize" role="separator" tabindex="0" aria-label="Resize Ontology pane" aria-orientation="vertical" aria-controls="oq-graph-panel" title="Resize Ontology pane"></div>
+                      <header class="oq-pane-head"><h2 id="oq-graph-title">Ontology graph</h2></header>
+                      <div class="oq-side-content"><div id="oq-graph"></div></div>
+                    </section>
+                  </div>
+                </div>
+                ```
+        }
+        layout {
+            sequence: 10
+            slot: body
+        }
+        appearance {
+            template: @/blank-with-attributes
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    process ontology-dialog (
+        name: ONTOLOGY_DIALOG
+        type: executeCode
+        source {
+            plsqlCode: mca_ont_dialog.dispatch(8);
+        }
+        execution {
+            sequence: 10
+            point: ajaxCallback
+        }
+        advanced {
+            executionMappingIdentifier: 38000000000000000801
+        }
+    )
+
+)
+
