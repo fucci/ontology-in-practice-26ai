@@ -585,7 +585,7 @@ create or replace package body mca_ai_ops as
     need_admin;
     h := '<div class="mca-ops-scroll"><table class="mca-ops-t"><tr><th>Group</th><th>Page</th><th class="n">Visits</th><th class="n">Users</th>'
       || '<th class="n">Average page time</th></tr>';
-    for r in (select case when l.page_id in (1, 2, 3, 9, 14) then 'The ontology' when l.page_id in (4, 5, 6, 7, 8) then 'Ask and search'
+    for r in (select case when l.page_id = 15 then 'Project dashboard' when l.page_id in (1, 2, 3, 9, 14) then 'The ontology' when l.page_id in (4, 5, 6, 7, 8) then 'Ask and search'
                           else 'Management' end grp,
                      l.page_id, max(p.page_name) page_name, count(*) n, count(distinct l.apex_user) users, avg(l.elapsed_time) * 1000 t
                 from apex_workspace_activity_log l
@@ -593,7 +593,7 @@ create or replace package body mca_ai_ops as
                where l.application_id = l_app and l.page_view_type = 'Rendering' and l.page_id not in (0, 9999)
                  and l.view_date >= sysdate - l_days and (l_user is null or upper(l.apex_user) = l_user)
                group by l.page_id
-               order by case when l.page_id in (1, 2, 3, 9, 14) then 1 when l.page_id in (4, 5, 6, 7, 8) then 2 else 3 end, l.page_id) loop
+               order by case when l.page_id = 15 then 0 when l.page_id in (1, 2, 3, 9, 14) then 1 when l.page_id in (4, 5, 6, 7, 8) then 2 else 3 end, l.page_id) loop
       h := h || '<tr><td>' || r.grp || '</td><td>' || esc(r.page_name) || '</td><td class="n">' || num(r.n) || '</td><td class="n">'
              || num(r.users) || '</td><td class="n">' || ms(r.t) || '</td></tr>';
     end loop;

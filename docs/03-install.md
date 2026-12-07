@@ -1,6 +1,7 @@
 # Install
 
-Order matters: sample data, kit, `ai-ops-setup.sql`, `setup.sql`, `ask-setup.sql`, `explain-setup.sql`, then the app. Do [02-configure.md](02-configure.md)
+Order matters: sample data, kit, `ai-ops-setup.sql`, `setup.sql`, `ask-setup.sql`, `explain-setup.sql`,
+`dashboard-setup.sql`, then the app. Do [02-configure.md](02-configure.md)
 first. The examples call your schema `MCA_DEMO`.
 
 ## 1. The sample data (APEX)
@@ -39,6 +40,7 @@ sql MCA_DEMO@<your_service>
 @setup.sql
 @ask-setup.sql
 @explain-setup.sql
+@dashboard-setup.sql
 ```
 
 - `ai-ops-setup.sql`: tables `MCA_AI_*`, package `MCA_AI_LOG` (every AI call goes through it, so run this first)
@@ -48,10 +50,11 @@ sql MCA_DEMO@<your_service>
 - `ask-setup.sql`: tables `MCA_ASK_*`, views `MCA_QA_*`, packages `MCA_ASK` (the three question routes)
   and `MCA_ONT_DIALOG` (what pages 6 to 10 show). It ends by listing the objects: all should be VALID.
 - `explain-setup.sql`: view `MCA_OBJECT_GUIDE`, the object list on page 14.
+- `dashboard-setup.sql`: package `MCA_DASHBOARD` (page 15, the opening dashboard). It reads only the `EBA_` tables.
 
-All four scripts are re-runnable. If `setup.sql` says a table already exists, that is fine: it keeps the table.
+All five scripts are re-runnable. If `setup.sql` says a table already exists, that is fine: it keeps the table.
 
-**Upgrading an earlier install:** run all four scripts again, then import the app again. Your conversations are kept.
+**Upgrading an earlier install:** run all five scripts again, then import the app again. Your conversations are kept.
 
 ## 4. The APEX application
 
@@ -75,7 +78,8 @@ if you do not have one, then open the app.
 ## 5. First run
 
 1. Open page 5, Meaning search, and click **Rebuild index** once (it embeds about 170 texts).
-2. Open page 1. You should see the 8 projects the date check flags, split into the ontology's three verdicts.
+2. Open the app. It starts on the Project dashboard (page 15), with 12 projects and 125 tasks.
+   Click **See what the ontology adds** to go to page 1. You should see the 8 projects the date check flags, split into the ontology's three verdicts.
 3. Open page 7 and click a suggested question.
 4. Optional: open page 13 and enter your price per million tokens for each model, from your own price list or
    contract. Until you do, page 11 shows tokens and time but no cost.

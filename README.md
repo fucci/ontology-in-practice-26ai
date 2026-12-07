@@ -13,6 +13,7 @@ An APEX app then shows it working, and lets you ask questions in plain English t
 
 | Page | What it shows |
 |---|---|
+| 15 Project dashboard | Where the app opens. Four charts over the raw `EBA_PROJECT*` tables, with no ontology: work due and done, who is busy, a project timeline, and people with their projects. Each ends with a question the data can't answer. |
 | 1 Late is not one thing | The basic demo: the date check against the ontology's verdicts, with the task behind each risk. |
 | 2 Schedule clashes | The plain date check as an interactive report. |
 | 3 Explain a project | Every conclusion the reasoner drew about one project, its milestones and tasks. |
@@ -28,7 +29,7 @@ An APEX app then shows it working, and lets you ask questions in plain English t
 | 13 AI prices and budget | Your price for each model, and one monthly budget that warns or blocks. No prices are included. |
 | 14 Ontology Explained | The .ttl files, how the kit loads them, a SPARQL query and the SQL that runs it, a business question with its live result, two ways to ask the ontology, and what every `MCA_` object is for. |
 
-The menu groups them as The ontology (1 to 3 and 14), Ask and search (4 to 8) and Management (10 to 13). Page 9
+The menu starts with the Project dashboard, then groups the rest as The ontology (1 to 3 and 14), Ask and search (4 to 8) and Management (10 to 13). Page 9
 opens from an answer. Pages 11 to 13 are for workspace administrators only.
 
 Ask pages 6 and 7 "Which projects need attention now, and why?" and compare: over the raw tables the
@@ -48,8 +49,9 @@ app/
   setup.sql                Views over the inferred graph, meaning search tables, the package behind pages 1-5
   ask-setup.sql            The three question routes and what pages 6-9 show
   explain-setup.sql        The list of MCA_ objects at the end of page 14
+  dashboard-setup.sql      The package behind page 15, the opening dashboard
   apexlang/                The APEX application, as APEXlang source (APEX 26.2)
-  build/                   Python that regenerates pages 1-5, 11-13 and 14 of the APEXlang source
+  build/                   Python that regenerates pages 1-5 and 11-15 of the APEXlang source
 docs/
   01-ontology-rdf-owl-in-26ai.md   What the database and APEX bring, and how this demo uses each piece
   02-configure.md                  Oracle Java, grants, Generative AI and vector services
@@ -63,7 +65,7 @@ Datasets), and you connect your own Generative AI and vector services.
 ## Quick start
 
 1. Configure the database and the APEX workspace: [docs/02-configure.md](docs/02-configure.md).
-2. Install the sample data, run the kit, the four setup scripts, and import the app:
+2. Install the sample data, run the kit, the five setup scripts, and import the app:
    [docs/03-install.md](docs/03-install.md).
 3. Run the demo: [docs/04-demo.md](docs/04-demo.md).
 

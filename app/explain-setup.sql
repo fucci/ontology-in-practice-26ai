@@ -1,5 +1,5 @@
 -- MCA | Ontology demo app: the object list at the end of page 14, Ontology Explained.
--- Run last, after ai-ops-setup.sql, setup.sql and ask-setup.sql. Re-runnable.
+-- Run after ai-ops-setup.sql, setup.sql and ask-setup.sql. Re-runnable.
 -- One row per MCA_ object in the schema, live from the data dictionary, with its group and purpose.
 -- Indexes, partitions and LOBs are left out: they belong to the tables listed.
 set define off
@@ -43,7 +43,8 @@ with known(object_name, grp, purpose, decided_by) as (
    {"n":"MCA_AI_OPS_CALLS_V","d":"App (ai-ops-setup.sql)","g":5,"p":"The calls that match the page 11 filters."},
    {"n":"MCA_AI_OPS_REQUESTS_V","d":"App (ai-ops-setup.sql)","g":5,"p":"The requests that match the page 11 filters."},
    {"n":"MCA_AI_LOG","d":"App (ai-ops-setup.sql)","g":5,"p":"The code every AI call goes through: it times, counts and logs."},
-   {"n":"MCA_AI_OPS","d":"App (ai-ops-setup.sql)","g":5,"p":"The code behind the AI Operations pages."}
+   {"n":"MCA_AI_OPS","d":"App (ai-ops-setup.sql)","g":5,"p":"The code behind the AI Operations pages."},
+   {"n":"MCA_DASHBOARD","d":"App (dashboard-setup.sql)","g":4,"p":"The code behind page 15, the opening dashboard. It reads only the EBA_ project tables."}
   ]~', '$[*]' columns (n varchar2(128) path '$.n', g number path '$.g', p varchar2(400) path '$.p', d varchar2(200) path '$.d')) j
 ), o as (
   select object_name, object_type, substr(object_name, instr(object_name, '#') + 1) short_name

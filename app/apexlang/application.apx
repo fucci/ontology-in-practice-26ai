@@ -6,7 +6,7 @@ app MCA-ONTOLOGY (
     }
     navigation {
         homeUrl: {
-            page: 1
+            page: 15
         }
         loginUrl: {
             page: LOGIN
